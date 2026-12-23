@@ -11,8 +11,7 @@ from app.services.relationshipservices import (
     get_startmentorship_active,
     MentorLearnerError,
 )
-from app.models import Profile,User,MentorLearner
-from app.database import db
+from app.models import Profile
 
 
 mentor_learner_bp = Blueprint("mentor_learner", __name__)
@@ -147,28 +146,3 @@ def get_mentor_accepted():
     if not rows:
         return jsonify([]), 200
     return jsonify([row.to_dict() for row in rows]), 200
-
-@mentor_learner_bp.route("/debug/run-backfill", methods=["GET"])
-def run_backfill():
-    rows = MentorLearner.query.all()
-    fixed = []
-
-    for ml in rows:
-        mentor_user = User.query.get(ml.mentor_id)
-        if not mentor_user:
-            mentor_profile = Profile.query.get(ml.mentor_id)
-            if mentor_profile:
-                ml.mentor_id = mentor_profile.user_id
-                fixed.append(f"{ml.id}: mentor_id fixed")
-
-        learner_user = User.query.get(ml.learner_id)
-        if not learner_user:
-            learner_profile = Profile.query.get(ml.learner_id)
-            if learner_profile:
-                ml.learner_id = learner_profile.user_id
-                fixed.append(f"{ml.id}: learner_id fixed")
-
-    db.session.commit()
-    return jsonify({"rows_checked": len(rows), "fixes_applied": fixed})
-
-

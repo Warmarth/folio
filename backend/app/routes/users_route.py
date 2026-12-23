@@ -148,6 +148,7 @@ def get_all_profile():
 
 
 @api.route('/all_profile/<string:profile_id>', methods=['GET'])
+@jwt_required()
 def get_profile(profile_id):
     profile = Profile.query.get_or_404(profile_id, description="Profile not found")
     return jsonify({"data": profile.to_dict()}), 200

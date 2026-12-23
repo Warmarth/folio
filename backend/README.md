@@ -39,6 +39,8 @@ pip install -r requirements.txt
 python run.py
 ```
 
+For auto-reload and the debugger, set `FLASK_DEBUG=1` first (PowerShell: `$env:FLASK_DEBUG=1`). Debug mode only accepts connections from your own computer; never use it on a server.
+
 The server listens at `http://127.0.0.1:5000`. To use the frontend, set its `NEXT_PUBLIC_API_URL` to that address and run it on port 3000.
 
 ## Run with Docker
@@ -85,7 +87,7 @@ Authorization: Bearer <access_token>
 | `POST` | `/api/create_profile` | Yes | Create the current user's profile |
 | `GET` | `/api/profile` | Yes | Get the current user's profile |
 | `GET` | `/api/all_profile` | Yes | List profiles |
-| `GET` | `/api/all_profile/<profile_id>` | No | Get one profile |
+| `GET` | `/api/all_profile/<profile_id>` | Yes | Get one profile |
 | `PUT`, `PATCH` | `/api/edit_profile` | Yes | Update the current user's profile |
 | `DELETE` | `/api/delete_user` | Yes | Delete the current user's profile |
 | `POST` | `/api/exercises/create_exercise` | Yes | Create an exercise |
@@ -124,7 +126,7 @@ Submit an answer:
 {"answer":"My solution and explanation."}
 ```
 
-Completed submissions receive the exercise XP; unsuccessful submissions receive `0`. A user cannot submit an exercise again after completing it.
+Completed submissions receive the exercise XP; unsuccessful submissions receive `0`. Every graded attempt is saved separately. A user cannot submit an exercise again after completing it.
 
 ## Project layout
 
