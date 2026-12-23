@@ -28,6 +28,10 @@ SECRET_KEY=replace-with-a-long-random-secret
 JWT_SECRET_KEY=replace-with-a-different-long-random-secret
 GROQ_API_KEY=your-groq-api-key
 
+# Code runner (https://github.com/Warmarth/runner): needed to run and grade code
+RUNNER_URL=http://127.0.0.1:5001
+RUNNER_API_KEY=the-same-value-as-in-the-runner
+
 # Optional: required for Cloudflare R2 image uploads
 R2_ACCOUNT_ID=your-account-id
 R2_ACCESS_KEY_ID=your-access-key
@@ -37,6 +41,8 @@ R2_PUBLIC_URL=https://your-public-bucket-url
 ```
 
 The local SQLite database is created at `backend/instance/app.db` when the API starts. Keep `.env` private and use distinct random values for the secret keys.
+
+To run the API together with the frontend, code runner and editor checks, see [docs/setup.md](docs/setup.md).
 
 ## Run locally
 

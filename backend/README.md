@@ -24,6 +24,10 @@ Create `backend/.env`:
 SECRET_KEY=replace-with-a-long-random-secret
 JWT_SECRET_KEY=replace-with-a-different-long-random-secret
 GROQ_API_KEY=your-groq-api-key
+
+# Code runner (https://github.com/Warmarth/runner): needed to run and grade code
+RUNNER_URL=http://127.0.0.1:5001
+RUNNER_API_KEY=the-same-value-as-in-the-runner
 ```
 
 `GROQ_API_KEY` is needed only when submitting exercises for AI evaluation. SQLite tables are created automatically on startup and the development database is stored in `backend/instance/app.db`.
@@ -40,6 +44,8 @@ python run.py
 ```
 
 For auto-reload and the debugger, set `FLASK_DEBUG=1` first (PowerShell: `$env:FLASK_DEBUG=1`). Debug mode only accepts connections from your own computer; never use it on a server.
+
+To run all four parts of Folio together, see [`../docs/setup.md`](../docs/setup.md).
 
 The server listens at `http://127.0.0.1:5000`. To use the frontend, set its `NEXT_PUBLIC_API_URL` to that address and run it on port 3000.
 

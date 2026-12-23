@@ -9,7 +9,7 @@ import os
 import urllib.error
 import urllib.request
 
-RUNNER_TIMEOUT_SECONDS = 45  # a cold Go run can take ~15s
+RUNNER_TIMEOUT_SECONDS = 60  # up to 15s waiting for a free slot, plus 30s for a Go program
 
 
 class RunnerError(Exception):
@@ -21,7 +21,7 @@ class RunnerError(Exception):
 
 def run_code(user_id, lang, code, stdin=""):
     """Runs code in the sandbox and returns the runner's JSON:
-    {stdout, stderr, exitCode, timedOut, truncated, durationMs}"""
+    {stdout, stderr, exitCode, timedOut, truncated, durationMs, queuedMs}"""
     runner_url = os.environ.get("RUNNER_URL")
     api_key = os.environ.get("RUNNER_API_KEY")
     if not runner_url or not api_key:

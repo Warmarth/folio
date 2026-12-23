@@ -3,7 +3,8 @@ import time
 
 from app.services.runner_client import run_code, RunnerError
 
-GRADING_DEADLINE_SECONDS = 50   # stay under the web server's request timeout
+GRADING_DEADLINE_SECONDS = 50   # time the learner's program may use, not counting waiting in line
+MAX_TOTAL_SECONDS = 60          # including waiting; after this the runner is too busy to grade fairly
 MAX_STORED_TEXT = 2000          # keep saved output small
 
 
@@ -20,14 +21,20 @@ def normalize(text):
 class CodeGrader:
     def grade(self, exercise, code, user_id):
         lang = exercise.language.value
-        runner_user = f"g-{user_id}"   # separate from practice runs, so Run clicks don't use up grading
+        runner_user = f"g-{user_id}"   # the runner gives "g-" ids the higher grading limit
         started = time.monotonic()
+        queued = 0.0         # seconds spent waiting for a free runner slot
         results = []
         skip_reason = None   # once set, the remaining tests are not run
 
         for test in exercise.test_cases:
-            if skip_reason is None and time.monotonic() - started > GRADING_DEADLINE_SECONDS:
-                skip_reason = "Skipped: grading time limit reached"
+            if skip_reason is None:
+                elapsed = time.monotonic() - started
+                if elapsed - queued > GRADING_DEADLINE_SECONDS:
+                    skip_reason = "Skipped: grading time limit reached"
+                elif elapsed > MAX_TOTAL_SECONDS:
+                    # Slow because of the queue, not the code: don't mark the learner's answer wrong.
+                    raise GraderUnavailableError("Code runner is busy")
             if skip_reason:
                 results.append({
                     "test_id": test.id, "passed": False, "is_hidden": test.is_hidden,
@@ -41,6 +48,7 @@ class CodeGrader:
             except RunnerError as err:
                 raise GraderUnavailableError(err.message) from err
 
+            queued += (run.get("queuedMs") or 0) / 1000
             actual = run.get("stdout") or ""
             passed = (
                 run.get("exitCode") == 0
