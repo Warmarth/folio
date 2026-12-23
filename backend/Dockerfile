@@ -10,4 +10,6 @@ COPY . .
 
 EXPOSE 5000
 
-CMD ["python", "run.py"]
+# One worker because the database is SQLite; threads handle parallel requests.
+# Grading can take over a minute, so the timeout is longer than gunicorn's default of 30s.
+CMD ["sh", "-c", "exec gunicorn run:app --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 8 --timeout 120"]

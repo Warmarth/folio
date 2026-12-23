@@ -35,9 +35,11 @@ class SubmitExerciseService:
         if self.repo.get_completed(user_id, exercise_id):
             raise DuplicateSubmissionError()
 
-        submission = self.repo.get_in_progress(user_id, exercise_id)
+        # Each graded attempt keeps its own row. Only one that never got a result is reused.
+        submission = self.repo.get_ungraded(user_id, exercise_id)
         if submission:
             submission.answer = answer
+            submission.submitted_at = datetime.now(timezone.utc)
             submission.status = SubmissionStatusEnum.evaluating
         else:
             submission = self.repo.create(user_id, exercise_id, answer)
