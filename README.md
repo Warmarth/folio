@@ -9,7 +9,7 @@ Folio is a Flask API for a developer-learning platform. It supports learner and 
 - Exercise creation and browsing, including mentor-created exercises.
 - Exercise submissions evaluated with Groq, with experience points awarded for successful work.
 - Mentor requests and relationship management.
-- SQLite storage for local development; optional Cloudflare R2 storage for uploaded images.
+- Postgres (such as Neon) when `DATABASE_URL` is set, SQLite for local development; optional Cloudflare R2 storage for uploaded images.
 
 ## Requirements
 

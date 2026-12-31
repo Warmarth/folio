@@ -9,7 +9,7 @@ The Folio API is a Flask application for a practical developer-learning platform
 - Create, list, view, update, and delete exercises.
 - Difficulty-based XP for exercises.
 - AI-assisted submission evaluation with Groq.
-- SQLite persistence for local development.
+- Postgres (such as Neon) when `DATABASE_URL` is set, SQLite on your own computer.
 
 ## Requirements
 
@@ -28,9 +28,20 @@ GROQ_API_KEY=your-groq-api-key
 # Code runner (https://github.com/Warmarth/runner): needed to run and grade code
 RUNNER_URL=http://127.0.0.1:5001
 RUNNER_API_KEY=the-same-value-as-in-the-runner
+
+# Postgres, such as Neon. Leave it out on your own computer to use a local SQLite file.
+DATABASE_URL=postgresql://user:password@host/database?sslmode=require
+
+# Forgot password: an API key from Brevo, and a sender that is verified there
+BREVO_API_KEY=your-brevo-api-key
+EMAIL_FROM=Folio <you@example.com>
+# The website that reset links open. Leave it out for the live site.
+FRONTEND_URL=http://localhost:3000
 ```
 
-`GROQ_API_KEY` is needed only when submitting exercises for AI evaluation. SQLite tables are created automatically on startup and the development database is stored in `backend/instance/app.db`.
+`GROQ_API_KEY` is needed only when submitting exercises for AI evaluation. Tables are created automatically on startup. Without `DATABASE_URL`, the data is kept in `backend/instance/app.db`.
+
+On Render, set `DATABASE_URL`: local files there are deleted on every restart and deploy. Without `BREVO_API_KEY` and `EMAIL_FROM`, everything works except forgot password.
 
 ## Run locally
 
@@ -89,6 +100,9 @@ Authorization: Bearer <access_token>
 | --- | --- | --- | --- |
 | `POST` | `/auth/register` | No | Register an account |
 | `POST` | `/auth/login` | No | Log in and receive a JWT |
+| `POST` | `/auth/forgot-password` | No | Email a reset link: `{"email"}`. The answer is the same whether or not the account exists |
+| `POST` | `/auth/reset-password` | No | Set a new password: `{"token", "password"}`. A link works once, for an hour |
+| `GET` | `/health` | No | Says the server is awake |
 | `GET` | `/api/` | No | API welcome response |
 | `POST` | `/api/create_profile` | Yes | Create the current user's profile |
 | `GET` | `/api/profile` | Yes | Get the current user's profile |
@@ -149,4 +163,11 @@ backend/
 ├── Dockerfile
 ├── requirements.txt
 └── run.py                 # Development server entry point
+```
+
+## Tests
+
+```sh
+pip install pytest
+python -m pytest
 ```

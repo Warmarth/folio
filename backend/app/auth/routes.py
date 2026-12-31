@@ -2,6 +2,8 @@ import bcrypt
 from flask import request,jsonify,Blueprint
 from app.database import db
 from app.models import User, RoleEnum
+from app.services import email_client
+from app.services.password_reset_service import request_reset, reset_password
 from flask_jwt_extended import create_access_token
 
 auth = Blueprint("auth",__name__)
@@ -99,3 +101,33 @@ def login():
         "access_token": access_token,
         "role": role
     }),200
+
+
+@auth.route("/forgot-password", methods=["POST"])
+def forgot_password():
+    data = request.get_json(silent=True)
+    email = data.get("email") if isinstance(data, dict) else None
+    if not isinstance(email, str) or not email.strip():
+        return jsonify({"message": "email is required"}), 400
+
+    if not email_client.is_configured():
+        return jsonify({"message": "Password reset is not available right now"}), 503
+
+    request_reset(email.strip())
+    return jsonify({"message": "If that email has an account, a link is on its way."}), 200
+
+
+@auth.route("/reset-password", methods=["POST"])
+def set_new_password():
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    token, password = data.get("token"), data.get("password")
+    if not isinstance(token, str) or not token or not isinstance(password, str):
+        return jsonify({"message": "token and password are required"}), 400
+    # bcrypt uses at most 72 bytes
+    if len(password) < 8 or len(password.encode("utf-8")) > 72:
+        return jsonify({"message": "Use a password of 8 to 72 characters"}), 400
+
+    if not reset_password(token, password):
+        return jsonify({"message": "This link has expired or was already used. Ask for a new one."}), 400
+    return jsonify({"message": "Your password has been changed."}), 200

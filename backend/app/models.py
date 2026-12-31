@@ -91,6 +91,19 @@ class User(db.Model):
     mentors = db.relationship("MentorLearner",foreign_keys="MentorLearner.learner_id",back_populates="learner",lazy="dynamic",)
 
 
+class PasswordReset(db.Model):
+    """A link that was emailed to someone who forgot their password."""
+
+    __tablename__ = "password_reset"
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = db.Column(db.String(36), db.ForeignKey("user.id"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime, nullable=True)
+
+
 class Profile(db.Model):
     """Single profile table for every user, regardless of role.
 
