@@ -133,6 +133,11 @@ Profile and exercise listings support `page` and `per_page` query parameters; `p
 | `program` (default) | Typed into the program | What it should print |
 | `function` | A call in the exercise's language: `add_all([1, 2, 3])` | What it should return: `6` |
 
+| `page` | No tests | |
+| `react` | No tests | |
+
+`page` (HTML, CSS and JavaScript) and `react` are web exercises. `starter_code` and `answer` then hold the files as JSON text, `{"index.html": "...", "style.css": "..."}`, with at most 10 files and 16,000 characters. They run only in the browser. The AI reads the files and passes or fails them, and the mentor opens the page to review it.
+
 In `function` mode learners write only the function: no reading input, no printing. Write lists as `[1, 2]` and yes/no as `true` or `false` in every language. The expected value is never sent to the runner.
 
 `POST /api/exercises/try_tests` runs a mentor's tests on their own solution without saving: `{"language", "test_mode", "test_cases", "code"}`.
