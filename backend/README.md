@@ -106,7 +106,7 @@ Authorization: Bearer <access_token>
 | `POST` | `/auth/forgot-password` | No | Email a reset link: `{"email"}`. The answer is the same whether or not the account exists |
 | `POST` | `/auth/reset-password` | No | Set a new password: `{"token", "password"}`. A link works once, for an hour |
 | `GET` | `/health` | No | Says the server is awake |
-| `GET`, `POST` | `/tasks/language-report` | `X-Task-Key` header | Email this month's language report, once a month |
+| `GET`, `POST` | `/tasks/language-report` | `X-Task-Key` header, or password | Email this month's language report, once a month |
 | `GET` | `/api/` | No | API welcome response |
 | `POST` | `/api/create_profile` | Yes | Create the current user's profile |
 | `GET` | `/api/profile` | Yes | Get the current user's profile |
@@ -174,7 +174,7 @@ backend/
 Once a month, Folio can email you which languages people are learning (PYPL) and writing (GitHub Innovation Graph), and which to add next. A free timer such as [cron-job.org](https://cron-job.org) starts it:
 
 1. Set `REPORT_EMAIL` and `TASK_KEY`.
-2. Create a job that calls `/tasks/language-report` with a header named `X-Task-Key` holding the same secret.
+2. Create a job that calls `/tasks/language-report` with the same secret, either in a header named `X-Task-Key` or as the password of its HTTP login (any username).
 3. Let it call three times, five minutes apart, on one day of the month. The first call may only wake a sleeping server. One email is sent.
 
 ## Tests

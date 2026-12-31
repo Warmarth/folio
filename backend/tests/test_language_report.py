@@ -60,6 +60,20 @@ def test_sent_once_a_month_and_only_with_the_key(app, ready, monkeypatch):   # n
     ping(app, 503)
 
 
+def test_other_ways_to_send_the_key(app, ready):   # noqa: F811
+    client = app.test_client()
+    path = "/tasks/language-report"
+    assert "No key arrived" in client.get(path).get_json()["message"]
+    wrong = client.get(path, headers={"X-Task-Key": "wrong"})
+    assert wrong.status_code == 401 and "5 characters" in wrong.get_json()["message"]
+    assert client.get(path, auth=("folio", "wrong")).status_code == 401
+    assert client.get(path, headers={"Authorization": "Bearer secret"}).status_code == 401
+    assert client.get(path, auth=("folio", "secret")).status_code == 202
+    wait_for_background()
+    assert client.get(path, headers={"X-Task-Key": ' "secret". '}).status_code == 200
+    assert len(ready) == 1
+
+
 def test_a_failure_is_tried_again(app, ready, monkeypatch):   # noqa: F811
     good = service.send_email
 
