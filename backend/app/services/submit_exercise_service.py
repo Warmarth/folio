@@ -1,7 +1,8 @@
 from app.repository.exercise_submission import SubmitExerciseRepository
 from app.models import SubmissionStatusEnum, Profile, Exercise, User
-from app.evaluator.ai_evaluator import evaluator_ai, code_feedback_ai
+from app.evaluator.ai_evaluator import evaluator_ai, code_feedback_ai, web_review_ai
 from app.services.code_grader import CodeGrader, GraderUnavailableError
+from app.services.web_files import WEB_ENTRY, read_files
 from app.database import db
 import logging
 import time
@@ -15,6 +16,7 @@ AI_FEEDBACK_BUDGET_SECONDS = 35   # skip the AI note if grading already took thi
 
 class DuplicateSubmissionError(Exception): pass
 class ProfileRequiredError(Exception): pass
+class InvalidAnswerError(Exception): pass
 class EvaluationError(Exception):
     def __init__(self, submission):
         self.submission = submission
@@ -34,6 +36,12 @@ class SubmitExerciseService:
 
         if self.repo.get_completed(user_id, exercise_id):
             raise DuplicateSubmissionError()
+
+        files = None
+        if exercise.test_mode in WEB_ENTRY:
+            files, problem = read_files(exercise.test_mode, answer)
+            if problem:
+                raise InvalidAnswerError(problem)
 
         # Each graded attempt keeps its own row. Only one that never got a result is reused.
         submission = self.repo.get_ungraded(user_id, exercise_id)
@@ -68,6 +76,23 @@ class SubmitExerciseService:
                 {"passed": outcome["passed"], "feedback": feedback},
                 test_results=outcome["results"],
             )
+            return submission
+
+        if files:
+            try:
+                result = web_review_ai({
+                    "title": exercise.title,
+                    "task": "\n\n".join(p.strip() for p in (exercise.description, exercise.instructions) if p and p.strip()),
+                    "criteria": (exercise.evaluation_criteria or "").strip(),
+                    "kind": exercise.test_mode,
+                    "files": files,
+                })
+            except Exception:
+                logging.exception("AI review of a web exercise failed")
+                submission.status = SubmissionStatusEnum.failed
+                self.repo.save()
+                raise EvaluationError(submission)
+            self._finish(submission, user_id, exercise.xp_points, result)
             return submission
 
         # Everything else keeps the AI evaluator. The task text used to live in

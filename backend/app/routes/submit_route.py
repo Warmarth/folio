@@ -3,7 +3,7 @@ from sqlalchemy.orm import joinedload
 from datetime import datetime, timedelta, timezone
 from app.database import db
 from app.models import (Exercise, Profile, Submit_Exercise, User, SubmissionStatusEnum, RoleEnum, SubmissionMessage,MentorLearner, MentorLearnerStatusEnum)
-from app.services.submit_exercise_service import (SubmitExerciseService, DuplicateSubmissionError, ProfileRequiredError, EvaluationError)
+from app.services.submit_exercise_service import (SubmitExerciseService, DuplicateSubmissionError, ProfileRequiredError, EvaluationError, InvalidAnswerError)
 from app.services.code_grader import CodeGrader, GraderUnavailableError
 from app.services.call_providers import call_links, enabled_providers, livekit_token, CallNotConfiguredError
 
@@ -43,6 +43,8 @@ def post_exercise(exercise_id):
         }), 201
     except ProfileRequiredError:
         return jsonify({"message": "You must have a profile to submit an exercise"}), 403
+    except InvalidAnswerError as e:
+        return jsonify({"message": str(e)}), 400
     except DuplicateSubmissionError:
         return jsonify({"message": "exercise has been solved by you"}), 409
     except EvaluationError as e:

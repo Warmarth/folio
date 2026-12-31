@@ -8,13 +8,15 @@ from app.models import (
 )
 from app.services.code_grader import CodeGrader, GraderUnavailableError
 from app.services.function_tests import read_expected
+from app.services.web_files import WEB_ENTRY, read_files
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
 # creating the skeleton name for the exercise api
 exercise = Blueprint('exercises', __name__)
 
 LANGUAGES = {lang.value for lang in LanguageEnum}
-TEST_MODES = ("program", "function")
+CODE_MODES = ("program", "function")
+TEST_MODES = (*CODE_MODES, *WEB_ENTRY)   # the web ones have no tests: the AI checks the files
 CATEGORIES = {"programming", "frontend", "backend", "database", "design", "business", "other"}
 MAX_TEXT_CHARS = 20_000
 
@@ -24,6 +26,15 @@ def valid_text(value, limit=MAX_TEXT_CHARS):
 MAX_TEST_CASES = 10
 MAX_FIELD_CHARS = 10_000
 MAX_STARTER_CHARS = 20_000
+
+
+def web_problem(mode, starter_code, test_cases):
+    """What is wrong with a web exercise's starter files, or None. They are optional."""
+    if mode not in WEB_ENTRY:
+        return None
+    if test_cases:
+        return "web exercises have no test cases"
+    return read_files(mode, starter_code)[1] if starter_code else None
 
 
 def parse_test_cases(raw, mode="program"):
@@ -133,6 +144,9 @@ def create_exercise():
         test_cases, error = parse_test_cases(data["test_cases"], test_mode)
         if error:
             return jsonify({"message": error}), 400
+    problem = web_problem(test_mode, starter_code, test_cases)
+    if problem:
+        return jsonify({"message": problem}), 400
 
     xp_points = xp_map[level]
 
@@ -173,7 +187,7 @@ def try_tests():
     code, language, mode = data.get("code"), data.get("language"), data.get("test_mode")
     if not valid_text(code) or not code.strip():
         return jsonify({"message": "Write a solution to try the tests on"}), 400
-    if language not in LANGUAGES or mode not in TEST_MODES:
+    if language not in LANGUAGES or mode not in CODE_MODES:
         return jsonify({"message": "Choose a language and a kind of test"}), 400
     cases, error = parse_test_cases(data.get("test_cases"), mode)
     if error or not cases:
@@ -331,6 +345,11 @@ def update_exercise(exercise_id):
             return jsonify({"message": error}), 400
         current_exe.test_cases = cases
         updated = True
+
+    problem = web_problem(test_mode, current_exe.starter_code, current_exe.test_cases)
+    if problem:
+        db.session.rollback()
+        return jsonify({"message": problem}), 400
 
     if updated:
         db.session.commit()
