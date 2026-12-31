@@ -1,6 +1,8 @@
+import logging
 import os
-from flask import Flask
-from app.database import db
+from flask import Flask, jsonify
+from sqlalchemy.exc import DataError
+from app.database import db, database_uri, engine_options, use_utc
 from app.routes.users_route import api
 from app.auth.routes import auth
 from app.routes.exercise_route import exercise
@@ -14,7 +16,11 @@ from app.keep import start_keep_alive
 
 def create_app(config_name='development'):
     app = Flask(__name__,instance_relative_config=True)
-    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///app.db'
+    uri = database_uri()
+    app.config['SQLALCHEMY_DATABASE_URI'] = uri
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = engine_options(uri)
+    if uri.startswith("sqlite") and os.getenv("RENDER"):
+        logging.warning("DATABASE_URL is not set: Render deletes the local database on every restart and deploy")
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['JSON_SORT_KEYS'] = False
     app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
@@ -50,9 +56,22 @@ def create_app(config_name='development'):
     app.register_blueprint(submitted,url_prefix='/api/submit')
     app.register_blueprint(mentor_learner_bp, url_prefix='/api/mentor')
     app.register_blueprint(run_bp)
+
+    # For uptime checks. It leaves the database alone so that it can still sleep.
+    @app.get('/health')
+    def health():
+        return jsonify({"status": "ok"}), 200
+
+    # Postgres refuses text that is longer than its column; SQLite does not.
+    @app.errorhandler(DataError)
+    def value_refused(_error):
+        db.session.rollback()
+        message = "One of the values is too long or not valid"
+        return jsonify({"message": message, "error": message}), 400
     
     start_keep_alive()
     
     with app.app_context():
+        use_utc(db.engine)
         db.create_all()
     return app
