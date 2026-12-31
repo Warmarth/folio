@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 os.environ["KEEP_ALIVE"] = "off"
+os.environ.setdefault("GROQ_API_KEY", "not-a-real-key")
 os.environ["JWT_SECRET_KEY"] = os.environ["SECRET_KEY"] = "test-secret-that-is-at-least-32-characters"
 
 from app import create_app
@@ -49,11 +50,15 @@ def post(app, path, body, want):
     return response.get_json()
 
 
-def ask(app, email, want=200):
-    body = post(app, "/auth/forgot-password", {"email": email}, want)
+def wait_for_background():
     for thread in threading.enumerate():
         if thread is not threading.current_thread() and thread.daemon:
-            thread.join(2)
+            thread.join(5)
+
+
+def ask(app, email, want=200):
+    body = post(app, "/auth/forgot-password", {"email": email}, want)
+    wait_for_background()
     return body
 
 

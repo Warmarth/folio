@@ -114,3 +114,39 @@ Test results ({"ALL PASSED" if param["passed"] else "NOT ALL PASSED"}):
     if not isinstance(feedback, str) or not feedback.strip():
         raise ValueError("empty feedback")
     return feedback.strip()[:1500]
+
+
+# ---------------------------------------------------------------------------
+# Advice for the monthly language report. All numbers come from the report itself.
+# ---------------------------------------------------------------------------
+
+NEXT_LANGUAGE_SYSTEM = """You help the owner of Folio, a site where people learn to code by solving
+exercises that match real jobs, choose which programming language to add next.
+
+Rules:
+- Use only the numbers in the report. Never add facts or numbers from memory.
+- "language" must be one of the choices, spelled exactly the same.
+- "why": at most two short sentences in plain words, with one or two numbers from the report.
+- "exercise": one sentence describing a small task that someone really does in a job using it.
+
+Return ONLY valid JSON in this exact format:
+{"language": "...", "why": "...", "exercise": "..."}"""
+
+
+def next_language_ai(report, choices):
+    """Returns {"language", "why", "exercise"}. Raises on any problem."""
+    completion = client.with_options(timeout=40).chat.completions.create(
+        model="openai/gpt-oss-120b",
+        messages=[
+            {"role": "system", "content": NEXT_LANGUAGE_SYSTEM},
+            {"role": "user", "content": f"Choices: {', '.join(choices)}\n\n{report}"},
+        ],
+        temperature=0.3,
+        max_completion_tokens=2000,
+        response_format={"type": "json_object"},
+    )
+    advice = json.loads(completion.choices[0].message.content)
+    advice = {key: str(advice[key]).strip()[:600] for key in ("language", "why", "exercise")}
+    if advice["language"] not in choices or not advice["why"] or not advice["exercise"]:
+        raise ValueError(f"unusable advice: {advice}")
+    return advice
