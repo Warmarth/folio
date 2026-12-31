@@ -12,13 +12,13 @@ BREVO_URL = "https://api.brevo.com"
 
 
 def _settings():
-    name, address = parseaddr(os.getenv("EMAIL_FROM", ""))
+    name, address = parseaddr(os.getenv("EMAIL_FROM", "").strip().strip("'\""))
     return os.getenv("BREVO_API_KEY", "").strip(), name or "Folio", address
 
 
 def is_configured():
     key, _, address = _settings()
-    return bool(key and address)
+    return bool(key and "@" in address and " " not in address)
 
 
 def send_email(to, subject, text):
@@ -32,7 +32,13 @@ def send_email(to, subject, text):
             "subject": subject,
             "textContent": text,
         }).encode("utf-8"),
-        headers={"api-key": key, "Content-Type": "application/json", "Accept": "application/json"},
+        headers={
+            "api-key": key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            # Cloudflare, which Brevo uses, often refuses Python's default name with error 1010.
+            "User-Agent": "Folio/1.0",
+        },
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=15):
