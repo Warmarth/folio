@@ -104,6 +104,16 @@ class PasswordReset(db.Model):
     used_at = db.Column(db.DateTime, nullable=True)
 
 
+class LanguageReport(db.Model):
+    """The monthly language report, so that each month's is emailed only once."""
+
+    __tablename__ = "language_report"
+
+    month = db.Column(db.String(7), primary_key=True)   # such as 2027-01
+    started_at = db.Column(db.DateTime, nullable=False)
+    sent_at = db.Column(db.DateTime, nullable=True)
+
+
 class Profile(db.Model):
     """Single profile table for every user, regardless of role.
 

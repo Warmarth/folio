@@ -9,6 +9,7 @@ from app.routes.exercise_route import exercise
 from app.routes.submit_route import submitted
 from app.routes.mentor_learner_route import mentor_learner_bp
 from app.routes.run_routes import run_bp
+from app.routes.task_routes import tasks
 from flask_jwt_extended import JWTManager
 from flask_cors import CORS
 from datetime import timedelta
@@ -56,6 +57,7 @@ def create_app(config_name='development'):
     app.register_blueprint(submitted,url_prefix='/api/submit')
     app.register_blueprint(mentor_learner_bp, url_prefix='/api/mentor')
     app.register_blueprint(run_bp)
+    app.register_blueprint(tasks)
 
     # For uptime checks. It leaves the database alone so that it can still sleep.
     @app.get('/health')
