@@ -170,6 +170,9 @@ class Exercise(db.Model):
     evaluation_criteria = db.Column(db.Text, nullable=False, default="")   # for the AI evaluator; mentors only
     # new
     language = db.Column(db.Enum(LanguageEnum), nullable=False, default=LanguageEnum.GO)
+    # "program": tests type input and compare what is printed.
+    # "function": a test's stdin is a call, and expected_output is what it should return.
+    test_mode = db.Column(db.String(10), nullable=False, default="program", server_default="program")
     starter_code = db.Column(db.Text, nullable=False, default="")
 
     creator = db.relationship('User', back_populates='exercises_created')
@@ -194,6 +197,7 @@ class Exercise(db.Model):
             "instructions": self.instructions,
             "language": self.language.value,
             "starter_code": self.starter_code,
+            "test_mode": self.test_mode,
             "created_by": self.created_by,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "examples": [t.to_dict() for t in self.test_cases if not t.is_hidden],
@@ -567,6 +571,7 @@ class Submit_Exercise(db.Model):
             "user_name": (self.user.profile.name if self.user and self.user.profile else None),
             "exercise_id": self.exercise_id,
             "exercise_name": self.exercise.title,
+            "test_mode": self.exercise.test_mode,
             "answer": self.answer,
             "status": self.status.value,
             "score": self.score,

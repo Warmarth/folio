@@ -101,7 +101,8 @@ class SubmitExerciseService:
                 continue
             line = f"Test {i}: {status}"
             if not r["passed"]:
-                line += (f" | input: {test.stdin[:200]!r} | expected: {test.expected_output[:200]!r}"
+                sent = "call" if exercise.test_mode == "function" else "input"
+                line += (f" | {sent}: {test.stdin[:200]!r} | expected: {test.expected_output[:200]!r}"
                          f" | got: {(r.get('actual_output') or '')[:200]!r}")
                 if r.get("stderr"):
                     line += f" | error: {r['stderr'][:400]!r}"

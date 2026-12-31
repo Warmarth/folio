@@ -124,6 +124,19 @@ Authorization: Bearer <access_token>
 
 Profile and exercise listings support `page` and `per_page` query parameters; `per_page` is capped at 50. Profile image uploads must be image files no larger than 2 MB.
 
+## Tests in code exercises
+
+`test_mode` says how an exercise's tests work:
+
+| `test_mode` | `stdin` | `expected_output` |
+| --- | --- | --- |
+| `program` (default) | Typed into the program | What it should print |
+| `function` | A call in the exercise's language: `add_all([1, 2, 3])` | What it should return: `6` |
+
+In `function` mode learners write only the function: no reading input, no printing. Write lists as `[1, 2]` and yes/no as `true` or `false` in every language. The expected value is never sent to the runner.
+
+`POST /api/exercises/try_tests` runs a mentor's tests on their own solution without saving: `{"language", "test_mode", "test_cases", "code"}`.
+
 ## Exercise payloads
 
 Create an exercise:
