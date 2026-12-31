@@ -6,12 +6,15 @@ from app.models import (
     Exercise, ExerciseTestCase, LanguageEnum,
     User, RoleEnum, LevelEnum, MentorLearner, MentorLearnerStatusEnum,
 )
+from app.services.code_grader import CodeGrader, GraderUnavailableError
+from app.services.function_tests import read_expected
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
 # creating the skeleton name for the exercise api
 exercise = Blueprint('exercises', __name__)
 
 LANGUAGES = {lang.value for lang in LanguageEnum}
+TEST_MODES = ("program", "function")
 CATEGORIES = {"programming", "frontend", "backend", "database", "design", "business", "other"}
 MAX_TEXT_CHARS = 20_000
 
@@ -23,7 +26,7 @@ MAX_FIELD_CHARS = 10_000
 MAX_STARTER_CHARS = 20_000
 
 
-def parse_test_cases(raw):
+def parse_test_cases(raw, mode="program"):
     """Turns the JSON list from a mentor into ExerciseTestCase objects.
     Returns (cases, None) on success or (None, error_message) on bad input."""
     if not isinstance(raw, list):
@@ -46,6 +49,12 @@ def parse_test_cases(raw):
             return None, f"test case {n}: is_hidden must be true or false"
         if len(stdin) > MAX_FIELD_CHARS or len(expected) > MAX_FIELD_CHARS:
             return None, f"test case {n} is too large"
+        if mode == "function":
+            if not stdin.strip() or not expected.strip():
+                return None, f"test case {n} needs a call and the value it should return"
+            _, problem = read_expected(expected)
+            if problem:
+                return None, f"test case {n}: {problem}"
         cases.append(ExerciseTestCase(
             stdin=stdin,
             expected_output=expected,
@@ -115,9 +124,13 @@ def create_exercise():
     if not isinstance(starter_code, str) or len(starter_code) > MAX_STARTER_CHARS:
         return jsonify({"message": "starter_code must be text under 20,000 characters"}), 400
 
+    test_mode = data.get("test_mode", "program")
+    if test_mode not in TEST_MODES:
+        return jsonify({"message": f"test_mode must be one of: {', '.join(TEST_MODES)}"}), 400
+
     test_cases = []
     if "test_cases" in data:
-        test_cases, error = parse_test_cases(data["test_cases"])
+        test_cases, error = parse_test_cases(data["test_cases"], test_mode)
         if error:
             return jsonify({"message": error}), 400
 
@@ -133,6 +146,7 @@ def create_exercise():
         evaluation_criteria=evaluation_criteria,
         language=LanguageEnum(language),
         starter_code=starter_code,
+        test_mode=test_mode,
         test_cases=test_cases,
         created_by=user_id
     )
@@ -143,6 +157,32 @@ def create_exercise():
         "message": "Exercise created successfully",
         "exercise": exe_card.to_mentor_dict()
     }), 201
+
+
+@exercise.route('/try_tests', methods=['POST'])
+@jwt_required()
+def try_tests():
+    """Runs a mentor's tests on their own solution before anything is saved."""
+    user_id = get_jwt_identity()
+    user = User.query.get(user_id)
+    if not user or user.role != RoleEnum.mentor:
+        return jsonify({"message": "Only mentors can try tests"}), 403
+
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    code, language, mode = data.get("code"), data.get("language"), data.get("test_mode")
+    if not valid_text(code) or not code.strip():
+        return jsonify({"message": "Write a solution to try the tests on"}), 400
+    if language not in LANGUAGES or mode not in TEST_MODES:
+        return jsonify({"message": "Choose a language and a kind of test"}), 400
+    cases, error = parse_test_cases(data.get("test_cases"), mode)
+    if error or not cases:
+        return jsonify({"message": error or "Add a test first"}), 400
+
+    try:
+        return jsonify({"data": CodeGrader().run_tests(language, mode, cases, code, user_id)}), 200
+    except GraderUnavailableError as err:
+        return jsonify({"message": str(err)}), 503
 
 
 @exercise.route('/all_exercise', methods=['GET'])
@@ -277,8 +317,16 @@ def update_exercise(exercise_id):
         current_exe.starter_code = starter_code
         updated = True
 
+    test_mode = body.get("test_mode", current_exe.test_mode)
+    if test_mode not in TEST_MODES:
+        return jsonify({"message": f"test_mode must be one of: {', '.join(TEST_MODES)}"}), 400
+    if test_mode != current_exe.test_mode:
+        if "test_cases" not in body:   # the old tests mean something else in the new mode
+            return jsonify({"message": "send test_cases together with a new test_mode"}), 400
+        current_exe.test_mode = test_mode
+
     if "test_cases" in body:     # replaces the whole list of tests
-        cases, error = parse_test_cases(body["test_cases"])
+        cases, error = parse_test_cases(body["test_cases"], test_mode)
         if error:
             return jsonify({"message": error}), 400
         current_exe.test_cases = cases

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from app.database import db
 from app.models import (Exercise, Profile, Submit_Exercise, User, SubmissionStatusEnum, RoleEnum, SubmissionMessage,MentorLearner, MentorLearnerStatusEnum)
 from app.services.submit_exercise_service import (SubmitExerciseService, DuplicateSubmissionError, ProfileRequiredError, EvaluationError)
+from app.services.code_grader import CodeGrader, GraderUnavailableError
 from app.services.call_providers import call_links, enabled_providers, livekit_token, CallNotConfiguredError
 
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -16,6 +17,7 @@ submitted = Blueprint("submitted", __name__)
 #   done    = the mentor marked it reviewed
 FILTERS = ("all", "pending", "fail", "done")
 MAX_COMMENT_CHARS = 5000
+MAX_CODE_CHARS = 40_000
 MAX_MESSAGE_CHARS = 2000
 MAX_MESSAGES_PER_MINUTE = 10   # per person, per submission
 LEVEL_ORDER = ("easy", "medium", "hard", "expert", "possible")
@@ -48,6 +50,27 @@ def post_exercise(exercise_id):
             "message": "Evaluation failed, please try again",
             "submission": e.submission.to_dict(),
         }), 502
+
+
+@submitted.route('/run_examples/<string:exercise_id>', methods=['POST'])
+@jwt_required()
+def run_examples(exercise_id):
+    """The Run button on "function" exercises: tries the visible tests. Nothing is graded or saved."""
+    exercise = Exercise.query.get_or_404(exercise_id)
+    code = (request.get_json(silent=True) or {}).get("code")
+    if not isinstance(code, str) or not code.strip():
+        return jsonify({"message": "Write some code first"}), 400
+    if len(code) > MAX_CODE_CHARS:
+        return jsonify({"message": "Code is too large"}), 413
+    examples = [t for t in exercise.test_cases if not t.is_hidden]
+    if exercise.test_mode != "function" or not examples:
+        return jsonify({"message": "This exercise has no examples to run"}), 409
+    try:
+        outcome = CodeGrader().run_tests(
+            exercise.language.value, exercise.test_mode, examples, code, get_jwt_identity())
+    except GraderUnavailableError as err:
+        return jsonify({"message": str(err)}), 503
+    return jsonify({"data": outcome["results"]}), 200
 
 
 @submitted.route('/submitted_exercise/<string:exercise_id>', methods=['GET'])

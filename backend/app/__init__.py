@@ -2,7 +2,7 @@ import logging
 import os
 from flask import Flask, jsonify
 from sqlalchemy.exc import DataError
-from app.database import db, database_uri, engine_options, use_utc
+from app.database import add_new_columns, db, database_uri, engine_options, use_utc
 from app.routes.users_route import api
 from app.auth.routes import auth
 from app.routes.exercise_route import exercise
@@ -76,4 +76,5 @@ def create_app(config_name='development'):
     with app.app_context():
         use_utc(db.engine)
         db.create_all()
+        add_new_columns()
     return app
