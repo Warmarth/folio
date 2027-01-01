@@ -9,6 +9,8 @@ Folio is a Flask API for a developer-learning platform. It supports learner and 
 - Exercise creation and browsing, including mentor-created exercises.
 - Exercise submissions evaluated with Groq, with experience points awarded for successful work.
 - Mentor requests and relationship management.
+- A playground subscription, priced by the admin. Exercises stay free.
+- Video courses that mentors sell, with their share paid to their own bank account by Paystack.
 - Postgres (such as Neon) when `DATABASE_URL` is set, SQLite for local development; optional Cloudflare R2 storage for uploaded images.
 
 ## Languages
@@ -60,11 +62,66 @@ R2_ACCESS_KEY_ID=your-access-key
 R2_SECRET_ACCESS_KEY=your-secret-key
 R2_BUCKET_NAME=your-bucket
 R2_PUBLIC_URL=https://your-public-bucket-url
+
+# Optional: paid content (see "Paid content" below)
+PAYSTACK_SECRET_KEY=sk_test_your-key
+COURSES_BUCKET_NAME=folio-courses
 ```
 
 The local SQLite database is created at `backend/instance/app.db` when the API starts. Keep `.env` private and use distinct random values for the secret keys.
 
 To run the API together with the frontend, code runner and editor checks, see [docs/setup.md](docs/setup.md).
+
+## Paid content
+
+New to this? Read [How payments work](docs/payments.md) first: it is written for the owner, without code.
+
+Everything here is off until it is set up, and the playgrounds stay free until an admin sets a price.
+
+**How it works**
+
+- **Playgrounds:** an admin sets a price for 30 days under `/admin`, Payments. Learners without a
+  subscription are then locked out of the code, web and SQL playgrounds. It does not renew by itself;
+  paying early adds 30 days. Mentors never pay. The web playground runs entirely in the browser, so its
+  lock only hides the page; the other two are also locked in the API.
+- **Courses:** a mentor makes a course, uploads videos, adds a bank account and publishes. A course costs
+  0, or from 500 naira. Learners pay once and keep it, even if the mentor hides it later.
+- **Who gets what:** Folio keeps a percentage of each course sale (10 unless an admin changes it) and
+  Paystack sends the rest to the mentor. Paystack's fee comes out of Folio's share.
+- **Refunds:** make them in the Paystack dashboard. Folio does not take access away by itself.
+
+**Where things are kept**
+
+- Prices, course titles and payments are in the main database. They are small, so no second one is needed.
+- Videos are in a private R2 bucket of their own. They go straight between the browser and R2 with signed
+  links that expire: 6 hours to upload, 4 hours to watch. Someone who can watch a video can still record
+  it or share its link until it expires.
+- Mentors' account numbers are kept by Paystack. Folio keeps the bank, the name and the last 4 digits.
+- Folio never sees card details. It counts a payment only after asking Paystack about it, so a made-up
+  "paid" message does nothing.
+
+**Limits:** MP4 or WebM, 1 GB for each video, 3 GB for each mentor, and 9 GB in total to stay within R2's
+free 10 GB. Change the total with `COURSES_MAX_GB`.
+
+**Setting it up**
+
+1. In Paystack, copy the secret key (start with the test one) into `PAYSTACK_SECRET_KEY`.
+2. In Paystack, set the webhook address to `https://your-api-address/api/billing/webhook`.
+3. In Cloudflare R2, create a bucket, leave public access **off**, and put its name in `COURSES_BUCKET_NAME`.
+   The R2 API token must be allowed to read and write this bucket too.
+4. In that bucket's settings, add this CORS policy with your website's address:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://folio-frontend-chi.vercel.app"],
+       "AllowedMethods": ["GET", "PUT"],
+       "AllowedHeaders": ["content-type"]
+     }
+   ]
+   ```
+5. Buy something with a Paystack test card, then swap in the live key. Mentors who added a bank account
+   in test mode must save it again after the swap.
 
 ## Run locally
 
@@ -133,6 +190,17 @@ Authorization: Bearer <access_token>
 | `POST` | `/api/mentor/<mentor_user_id>/request` | Request a mentor relationship |
 | `PATCH` | `/api/mentor/<learner_id>/accept` | Accept a mentor request |
 | `PATCH` | `/api/mentor/<learner_id>/decline` | Decline a mentor request |
+| `GET`, `POST` | `/api/billing/playground` | See the playground subscription, or start paying for it |
+| `POST` | `/api/billing/check/<payment_id>` | Find out whether a payment arrived |
+| `POST` | `/api/billing/webhook` | Called by Paystack |
+| `GET` | `/api/courses`, `/api/courses/<id>` | Find courses |
+| `POST` | `/api/courses/<id>/pay` | Start buying a course |
+| `GET` | `/api/courses/<id>/lessons/<id>/video` | Get a link to watch a lesson |
+| `GET`, `POST` | `/api/courses/mine` | A mentor's courses, or a new one |
+| `PATCH`, `DELETE` | `/api/courses/mine/<id>` | Change, publish, hide or delete a course |
+| `POST` | `/api/courses/mine/<id>/lessons` | Add a lesson and get its upload link |
+| `PUT` | `/api/courses/payout` | Set the bank account a mentor is paid into |
+| `GET`, `PUT` | `/api/admin/billing` | Prices and payments, for admins |
 
 Protected endpoints require a JWT. Profile and exercise lists support `page` and `per_page` query parameters; the maximum page size is 50.
 
