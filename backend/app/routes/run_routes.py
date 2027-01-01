@@ -10,7 +10,7 @@ from app.database import db
 from app.models import Exercise, User
 from app.services.billing_service import playground
 from app.services.runner_client import run_code, RunnerError
-from app.services.sql_sandbox import MAX_SETUP_CHARS, SqlUnavailableError, run_sql
+from app.services.sql_sandbox import MAX_PLAYGROUND_TABLES, MAX_SETUP_CHARS, SqlUnavailableError, run_sql
 
 run_bp = Blueprint("run", __name__, url_prefix="/playground")
 
@@ -66,8 +66,9 @@ def run_sql_route():
     tables, code = data.get("tables", ""), data.get("code", "")
     if not isinstance(tables, str) or not isinstance(code, str):
         return jsonify({"message": "The tables and the query must be text"}), 400
-    if max(len(tables), len(code)) > MAX_SETUP_CHARS:
-        return jsonify({"message": f"Keep each part under {MAX_SETUP_CHARS:,} characters"}), 413
+    for name, text, most in (("tables", tables, MAX_PLAYGROUND_TABLES), ("query", code, MAX_SETUP_CHARS)):
+        if len(text) > most:
+            return jsonify({"message": f"Keep the {name} under {most:,} characters"}), 413
     if is_locked():
         return jsonify({"message": NOT_PAID}), 402
     try:

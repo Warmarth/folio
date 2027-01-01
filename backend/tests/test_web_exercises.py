@@ -51,6 +51,8 @@ def test_the_whole_way(app, monkeypatch):   # noqa: F811
     assert change(title="Better") == 200
     assert change(test_mode="react", test_cases=[]) == 400   # the starter files are for a page
     assert change(test_mode="react", test_cases=[], starter_code=json.dumps({"App.jsx": ""})) == 200
+    assert change(test_mode="react", test_cases=[], starter_code=json.dumps({"App.tsx": ""})) == 200
+    assert change(test_mode="react", test_cases=[], starter_code=json.dumps({"Card.tsx": ""})) == 400
 
 
 def test_ai_trouble_is_not_the_learners_fault(app, monkeypatch):   # noqa: F811
