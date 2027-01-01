@@ -141,7 +141,7 @@ def web_review_ai(param):
 
     param keys: title, task, criteria, kind ("page" or "react"), files ({name: code})."""
     files = "\n\n".join(f"--- {name} ---\n{code}" for name, code in param["files"].items())
-    built_with = "React; App.jsx is shown on the page" if param["kind"] == "react" else "HTML, CSS and JavaScript"
+    built_with = "React; App.jsx (or App.tsx) is shown on the page" if param["kind"] == "react" else "HTML, CSS and JavaScript"
     completion = client.with_options(timeout=45).chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
