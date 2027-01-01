@@ -1,3 +1,5 @@
+import json
+
 from flask import request, jsonify, Blueprint, abort
 from sqlalchemy.orm import joinedload
 from datetime import datetime, timedelta, timezone
@@ -5,6 +7,7 @@ from app.database import db
 from app.models import (Exercise, Profile, Submit_Exercise, User, SubmissionStatusEnum, RoleEnum, SubmissionMessage,MentorLearner, MentorLearnerStatusEnum)
 from app.services.submit_exercise_service import (SubmitExerciseService, DuplicateSubmissionError, ProfileRequiredError, EvaluationError, InvalidAnswerError)
 from app.services.code_grader import CodeGrader, GraderUnavailableError
+from app.services.sql_sandbox import SqlUnavailableError, grade_sql, run_sql
 from app.services.call_providers import call_links, enabled_providers, livekit_token, CallNotConfiguredError
 
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -52,6 +55,37 @@ def post_exercise(exercise_id):
             "message": "Evaluation failed, please try again",
             "submission": e.submission.to_dict(),
         }), 502
+
+
+@submitted.route('/sql/<string:exercise_id>', methods=['GET', 'POST'])
+@jwt_required()
+def sql_exercise(exercise_id):
+    """GET: the tables of an SQL exercise, and what the answer should look like.
+    POST: the Run button. Tries a query on those tables; nothing is graded or saved."""
+    exercise = Exercise.query.get_or_404(exercise_id)
+    test = next((t for t in exercise.test_cases if not t.is_hidden), None)
+    if exercise.test_mode != "sql" or test is None:
+        return jsonify({"message": "This is not an SQL exercise"}), 409
+    try:
+        if request.method == "GET":
+            answer = run_sql([(test.stdin, "")])[0]
+            return jsonify({"data": {"tables": answer["tables"], "expected": json.loads(test.expected_output)}}), 200
+        body = request.get_json(silent=True)
+        code = body.get("code") if isinstance(body, dict) else None
+        if not isinstance(code, str) or not code.strip():
+            return jsonify({"message": "Write a query first"}), 400
+        if len(code) > MAX_CODE_CHARS:
+            return jsonify({"message": "Code is too large"}), 413
+        results, answers = grade_sql([test], code)
+    except SqlUnavailableError as err:
+        return jsonify({"message": str(err)}), 503
+    return jsonify({"data": {
+        "passed": results[0]["passed"],
+        "note": results[0]["stderr"],
+        "error": answers[0]["error"],
+        "result": answers[0]["result"],
+        "tables": answers[0]["tables"],
+    }}), 200
 
 
 @submitted.route('/run_examples/<string:exercise_id>', methods=['POST'])

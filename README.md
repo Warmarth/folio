@@ -13,11 +13,11 @@ Folio is a Flask API for a developer-learning platform. It supports learner and 
 
 ## Languages
 
-Exercises can be written in Go, Python, JavaScript and TypeScript today.
+Exercises can be written in Go, Python, JavaScript, TypeScript and SQL today. SQL runs on the API server
+itself, in a throwaway SQLite database for each run, so it needs no code runner.
 
 Coming next:
 
-- SQL (Postgres)
 - C#
 - Ruby
 - Dart

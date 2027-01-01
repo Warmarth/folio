@@ -8,6 +8,7 @@ from app.models import (
 )
 from app.services.code_grader import CodeGrader, GraderUnavailableError
 from app.services.function_tests import read_expected
+from app.services.sql_sandbox import SqlUnavailableError, make_checks
 from app.services.web_files import WEB_ENTRY, read_files
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
@@ -16,7 +17,7 @@ exercise = Blueprint('exercises', __name__)
 
 LANGUAGES = {lang.value for lang in LanguageEnum}
 CODE_MODES = ("program", "function")
-TEST_MODES = (*CODE_MODES, *WEB_ENTRY)   # the web ones have no tests: the AI checks the files
+TEST_MODES = (*CODE_MODES, *WEB_ENTRY, "sql")   # the web ones have no tests: the AI checks the files
 CATEGORIES = {"programming", "frontend", "backend", "database", "design", "business", "other"}
 MAX_TEXT_CHARS = 20_000
 
@@ -35,6 +36,22 @@ def web_problem(mode, starter_code, test_cases):
     if test_cases:
         return "web exercises have no test cases"
     return read_files(mode, starter_code)[1] if starter_code else None
+
+
+def sql_test_cases(data):
+    """Turns a mentor's tables and correct answer into test cases. Returns (cases, error message).
+    Mentors never type the expected rows: Folio gets them by running the correct answer."""
+    checks, _, problem = make_checks(data.get("tables"), data.get("hidden_tables") or "", data.get("solution"))
+    if problem:
+        return None, problem
+    base = datetime.now(timezone.utc)
+    return [ExerciseTestCase(**check, created_at=base + timedelta(microseconds=i))
+            for i, check in enumerate(checks)], None
+
+
+def with_solution(criteria, solution):
+    """Keeps the correct answer with what only mentors and the AI see."""
+    return f"{criteria.strip()}\n\nOne correct answer. Never show it to the learner:\n{solution.strip()}".strip()
 
 
 def parse_test_cases(raw, mode="program"):
@@ -140,7 +157,15 @@ def create_exercise():
         return jsonify({"message": f"test_mode must be one of: {', '.join(TEST_MODES)}"}), 400
 
     test_cases = []
-    if "test_cases" in data:
+    if test_mode == "sql":
+        try:
+            test_cases, error = sql_test_cases(data)
+        except SqlUnavailableError as err:
+            return jsonify({"message": str(err)}), 503
+        if error:
+            return jsonify({"message": error}), 400
+        evaluation_criteria = with_solution(evaluation_criteria, data["solution"])
+    elif "test_cases" in data:
         test_cases, error = parse_test_cases(data["test_cases"], test_mode)
         if error:
             return jsonify({"message": error}), 400
@@ -184,6 +209,17 @@ def try_tests():
 
     data = request.get_json(silent=True)
     data = data if isinstance(data, dict) else {}
+    if data.get("test_mode") == "sql":
+        try:
+            checks, answers, problem = make_checks(
+                data.get("tables"), data.get("hidden_tables") or "", data.get("solution"))
+        except SqlUnavailableError as err:
+            return jsonify({"message": str(err)}), 503
+        if problem:
+            return jsonify({"message": problem}), 400
+        return jsonify({"data": [{"is_hidden": c["is_hidden"], "result": a["result"], "tables": a["tables"]}
+                                 for c, a in zip(checks, answers)]}), 200
+
     code, language, mode = data.get("code"), data.get("language"), data.get("test_mode")
     if not valid_text(code) or not code.strip():
         return jsonify({"message": "Write a solution to try the tests on"}), 400
@@ -334,12 +370,29 @@ def update_exercise(exercise_id):
     test_mode = body.get("test_mode", current_exe.test_mode)
     if test_mode not in TEST_MODES:
         return jsonify({"message": f"test_mode must be one of: {', '.join(TEST_MODES)}"}), 400
-    if test_mode != current_exe.test_mode:
+    if test_mode != current_exe.test_mode and test_mode != "sql":
         if "test_cases" not in body:   # the old tests mean something else in the new mode
             return jsonify({"message": "send test_cases together with a new test_mode"}), 400
         current_exe.test_mode = test_mode
 
-    if "test_cases" in body:     # replaces the whole list of tests
+    if test_mode == "sql":
+        if "solution" in body:   # the tables and the answer are always replaced together
+            try:
+                cases, error = sql_test_cases(body)
+            except SqlUnavailableError as err:
+                db.session.rollback()
+                return jsonify({"message": str(err)}), 503
+            if error:
+                db.session.rollback()
+                return jsonify({"message": error}), 400
+            current_exe.test_mode, current_exe.test_cases = "sql", cases
+            if "evaluation_criteria" in body:
+                current_exe.evaluation_criteria = with_solution(body["evaluation_criteria"], body["solution"])
+            updated = True
+        elif "test_cases" in body or current_exe.test_mode != "sql":
+            db.session.rollback()
+            return jsonify({"message": "send tables and solution for an SQL exercise"}), 400
+    elif "test_cases" in body:     # replaces the whole list of tests
         cases, error = parse_test_cases(body["test_cases"], test_mode)
         if error:
             return jsonify({"message": error}), 400

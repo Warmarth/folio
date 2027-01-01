@@ -126,7 +126,7 @@ class SubmitExerciseService:
                 continue
             line = f"Test {i}: {status}"
             if not r["passed"]:
-                sent = "call" if exercise.test_mode == "function" else "input"
+                sent = {"function": "call", "sql": "tables"}.get(exercise.test_mode, "input")
                 line += (f" | {sent}: {test.stdin[:200]!r} | expected: {test.expected_output[:200]!r}"
                          f" | got: {(r.get('actual_output') or '')[:200]!r}")
                 if r.get("stderr"):
@@ -138,7 +138,7 @@ class SubmitExerciseService:
         try:
             return code_feedback_ai({
                 "title": exercise.title,
-                "language": exercise.language.value,
+                "language": "SQL (SQLite)" if exercise.test_mode == "sql" else exercise.language.value,
                 "task": " ".join(p.strip() for p in (exercise.description, exercise.instructions) if p and p.strip()),
                 "criteria": (exercise.evaluation_criteria or "").strip(),
                 "code": answer,
