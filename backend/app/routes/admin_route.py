@@ -7,7 +7,7 @@ from flask import Blueprint, g, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt, verify_jwt_in_request
 
 from app.services import admin_service as service
-from app.services import email_client
+from app.services import billing_service, email_client
 
 admin = Blueprint("admin", __name__)
 
@@ -98,3 +98,20 @@ def change_person(user_id):
     if not service.set_suspended(user_id, suspended, g.admin):
         return jsonify({"message": "Nobody found"}), 404
     return jsonify(service.person(user_id)), 200
+
+
+@admin.get("/billing")
+@admin_required
+def see_billing():
+    return jsonify(billing_service.for_admin()), 200
+
+
+@admin.put("/billing")
+@admin_required
+def change_billing():
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    problem = billing_service.change_settings(data.get("playground_price"), data.get("course_cut"), g.admin)
+    if problem:
+        return jsonify({"message": problem}), 400
+    return jsonify(billing_service.for_admin()), 200
