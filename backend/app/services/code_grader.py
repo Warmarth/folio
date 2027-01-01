@@ -2,6 +2,7 @@
 import time
 
 from app.services.function_tests import build_program, read_result
+from app.services.sql_sandbox import SqlUnavailableError, grade_sql
 from app.services.runner_client import run_code, RunnerError
 
 GRADING_DEADLINE_SECONDS = 50   # time the learner's program may use, not counting waiting in line
@@ -25,7 +26,14 @@ class CodeGrader:
 
     def run_tests(self, lang, mode, test_cases, code, user_id):
         """mode "program": type the input, compare what is printed.
-        mode "function": make the call written in stdin, compare what it returns."""
+        mode "function": make the call written in stdin, compare what it returns.
+        mode "sql": make the tables in stdin, compare what the query gives."""
+        if mode == "sql":
+            try:
+                return self._outcome(grade_sql(test_cases, code)[0])
+            except SqlUnavailableError as err:
+                raise GraderUnavailableError(str(err)) from err
+
         runner_user = f"g-{user_id}"   # the runner gives "g-" ids the higher grading limit
         started = time.monotonic()
         queued = 0.0         # seconds spent waiting for a free runner slot
@@ -84,6 +92,10 @@ class CodeGrader:
                 **({"printed": printed[:MAX_STORED_TEXT]} if printed else {}),
             })
 
+        return self._outcome(results)
+
+    @staticmethod
+    def _outcome(results):
         passed_count = sum(1 for r in results if r["passed"])
         total = len(results)
         return {
