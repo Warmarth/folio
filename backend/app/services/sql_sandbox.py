@@ -135,6 +135,10 @@ def _shown(answer, expected):
     return json.dumps({"columns": table["columns"], "rows": rows, "total": len(table["rows"])})
 
 
+def _count(items, word):
+    return f"{len(items)} {word}{'' if len(items) == 1 else 's'}"
+
+
 def _hint(expected, answer):
     """Why an answer without errors is not right, when that is easy to say."""
     if "tables" in expected:
@@ -143,9 +147,9 @@ def _hint(expected, answer):
     if got is None:
         return "Your answer returned no rows. End with a SELECT."
     if len(want["columns"]) != len(got["columns"]):
-        return f"Your answer has {len(got['columns'])} column(s). It should have {len(want['columns'])}."
+        return f"Your answer has {_count(got['columns'], 'column')}. It should have {len(want['columns'])}."
     if len(want["rows"]) != len(got["rows"]):
-        return f"Your answer has {len(got['rows'])} row(s). It should have {len(want['rows'])}."
+        return f"Your answer has {_count(got['rows'], 'row')}. It should have {len(want['rows'])}."
     if expected["ordered"] and _same(want, got, False):
         return "The rows are right, but not in the right order."
     return "Some of the values are not right."
