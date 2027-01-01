@@ -68,6 +68,8 @@ To run the API together with the frontend, code runner and editor checks, see [d
 
 ## Paid content
 
+New to this? Read [How payments work](docs/payments.md) first: it is written for the owner, without code.
+
 Everything here is off until it is set up, and the playgrounds stay free until an admin sets a price.
 
 **How it works**
