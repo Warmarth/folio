@@ -91,6 +91,11 @@ def login():
         return jsonify({
             "message": "invalid email or password"
         }),401
+    # Said only to someone who knows the password
+    if already_exist.suspended_at:
+        return jsonify({
+            "message": "This account is suspended. Contact Folio for help."
+        }),403
     role = already_exist.role.value
     access_token = create_access_token(
         identity= already_exist.id

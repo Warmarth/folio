@@ -37,6 +37,7 @@ def use_utc(engine):
 # Columns added after the tables were first created. create_all() only makes missing tables.
 NEW_COLUMNS = [
     ("exercises", "test_mode", "VARCHAR(10) NOT NULL DEFAULT 'program'"),
+    ("user", "suspended_at", "TIMESTAMP"),
 ]
 
 
@@ -44,4 +45,4 @@ def add_new_columns():
     for table, column, definition in NEW_COLUMNS:
         if column not in {c["name"] for c in inspect(db.engine).get_columns(table)}:
             with db.engine.begin() as connection:
-                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {definition}"))
+                connection.execute(text(f'ALTER TABLE "{table}" ADD COLUMN {column} {definition}'))

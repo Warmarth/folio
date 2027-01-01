@@ -76,6 +76,7 @@ class User(db.Model):
     role = db.Column(db.Enum(RoleEnum), nullable=False, default=RoleEnum.learner)
     total_xp = db.Column(db.Integer, nullable=False, default=0)  # denormalized, updated on completion
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    suspended_at = db.Column(db.DateTime, nullable=True)  # set while an admin keeps them out
 
     # relationships
     profile = db.relationship("Profile", back_populates="user", uselist=False)
@@ -89,6 +90,20 @@ class User(db.Model):
     # mentor-side and learner-side of the MentorLearner relationship
     mentees = db.relationship("MentorLearner",foreign_keys="MentorLearner.mentor_id",back_populates="mentor",lazy="dynamic",)
     mentors = db.relationship("MentorLearner",foreign_keys="MentorLearner.learner_id",back_populates="learner",lazy="dynamic",)
+
+
+class Admin(db.Model):
+    """Someone who looks after Folio. Kept apart from learners and mentors: another table, another
+    sign-in page, and no sign-up. Who may be one comes from ADMIN_EMAILS."""
+
+    __tablename__ = "admin"
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    email = db.Column(db.String(200), nullable=False, unique=True)
+    password_hash = db.Column(db.String(255), nullable=True)   # empty until they follow the emailed link
+    session = db.Column(db.Integer, nullable=False, default=0)  # goes up with a new password, ending old sign-ins
+    link_hash = db.Column(db.String(64), nullable=True, unique=True)
+    link_sent_at = db.Column(db.DateTime, nullable=True)
 
 
 class PasswordReset(db.Model):

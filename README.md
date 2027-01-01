@@ -44,6 +44,10 @@ GROQ_API_KEY=your-groq-api-key
 RUNNER_URL=http://127.0.0.1:5001
 RUNNER_API_KEY=the-same-value-as-in-the-runner
 
+# Who may open /admin, separated by commas. Each one sets a password from an emailed link,
+# so BREVO_API_KEY and EMAIL_FROM are needed too. Learners and mentors sign in elsewhere.
+ADMIN_EMAILS=you@example.com
+
 # Optional: required for Cloudflare R2 image uploads
 R2_ACCOUNT_ID=your-account-id
 R2_ACCESS_KEY_ID=your-access-key
