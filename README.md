@@ -23,6 +23,7 @@ They can also upload a CSV file of up to 1,000 rows: the website turns it into S
 the server.
 
 To set an SQL exercise, a mentor opens Exercises and presses "New SQL exercise".
+The steps are in [Using SQL in Folio](docs/sql.md).
 
 Coming next:
 
