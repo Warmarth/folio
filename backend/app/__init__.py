@@ -11,6 +11,8 @@ from app.routes.mentor_learner_route import mentor_learner_bp
 from app.routes.run_routes import run_bp
 from app.routes.task_routes import tasks
 from app.routes.admin_route import admin
+from app.routes.billing_route import billing
+from app.routes.course_route import courses
 from app.models import User
 from flask_jwt_extended import JWTManager
 from flask_cors import CORS
@@ -71,6 +73,8 @@ def create_app(config_name='development'):
     app.register_blueprint(run_bp)
     app.register_blueprint(tasks)
     app.register_blueprint(admin, url_prefix='/api/admin')
+    app.register_blueprint(billing, url_prefix='/api/billing')
+    app.register_blueprint(courses, url_prefix='/api/courses')
 
     # For uptime checks. It leaves the database alone so that it can still sleep.
     @app.get('/health')

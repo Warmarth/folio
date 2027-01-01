@@ -77,6 +77,7 @@ class User(db.Model):
     total_xp = db.Column(db.Integer, nullable=False, default=0)  # denormalized, updated on completion
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     suspended_at = db.Column(db.DateTime, nullable=True)  # set while an admin keeps them out
+    playground_until = db.Column(db.DateTime, nullable=True)  # how long their playground subscription lasts
 
     # relationships
     profile = db.relationship("Profile", back_populates="user", uselist=False)
@@ -670,4 +671,77 @@ class SubmissionMessage(db.Model):
             "body": self.body,
             "created_at": _iso_utc(self.created_at),
         }
- 
+
+
+class BillingSettings(db.Model):
+    """The one row of prices that admins set."""
+
+    __tablename__ = "billing_settings"
+
+    id = db.Column(db.Integer, primary_key=True)
+    playground_price = db.Column(db.Integer, nullable=True)   # naira for 30 days; empty means free
+    course_cut = db.Column(db.Integer, nullable=False, default=10)   # Folio's percentage of a course sale
+
+
+class MentorPayout(db.Model):
+    """Where a mentor's share of their sales goes. Paystack keeps the account number, not Folio."""
+
+    __tablename__ = "mentor_payout"
+
+    user_id = db.Column(db.String(36), db.ForeignKey("user.id"), primary_key=True)
+    subaccount = db.Column(db.String(60), nullable=False)
+    bank_name = db.Column(db.String(200), nullable=False)
+    account_name = db.Column(db.String(200), nullable=False)
+    last_digits = db.Column(db.String(4), nullable=False)
+
+
+class Course(db.Model):
+    """Videos a mentor sells, or gives away when the price is 0."""
+
+    __tablename__ = "course"
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    mentor_id = db.Column(db.String(36), db.ForeignKey("user.id"), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    price = db.Column(db.Integer, nullable=False)   # naira
+    is_published = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    mentor = db.relationship("User")
+    lessons = db.relationship("CourseLesson", back_populates="course", cascade="all, delete-orphan",
+                              order_by="CourseLesson.created_at")
+
+
+class CourseLesson(db.Model):
+    """One video. The file itself is in the private courses bucket, under `video_key`."""
+
+    __tablename__ = "course_lesson"
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    course_id = db.Column(db.String(36), db.ForeignKey("course.id"), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    video_key = db.Column(db.String(200), nullable=False)
+    size = db.Column(db.BigInteger, nullable=False)   # bytes
+    uploaded_at = db.Column(db.DateTime, nullable=True)   # empty until the whole video has arrived
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    course = db.relationship("Course", back_populates="lessons")
+
+
+class Payment(db.Model):
+    """Something a learner set out to pay for. It counts only once paid_at is set, which happens
+    after Paystack itself has said that the money arrived. The id is Paystack's reference."""
+
+    __tablename__ = "payment"
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = db.Column(db.String(36), db.ForeignKey("user.id"), nullable=False, index=True)
+    course_id = db.Column(db.String(36), db.ForeignKey("course.id"), nullable=True, index=True)   # empty: playgrounds
+    amount = db.Column(db.Integer, nullable=False)   # naira
+    cut = db.Column(db.Integer, nullable=False)   # Folio's percentage at the time: 100 for playgrounds
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    paid_at = db.Column(db.DateTime, nullable=True, index=True)
+
+    user = db.relationship("User")
+    course = db.relationship("Course")
