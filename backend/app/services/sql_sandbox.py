@@ -20,6 +20,7 @@ from pathlib import Path
 WORKER = Path(__file__).with_name("sql_worker.py")
 TIMEOUT_SECONDS = 25
 MAX_SETUP_CHARS = 10_000
+MAX_PLAYGROUND_TABLES = 200_000   # room for an uploaded CSV file of about 1,000 rows
 MAX_EXPECTED_CHARS = 20_000
 MAX_SHOWN_ROWS = 50       # of a result that is saved with a submission
 MAX_SHOWN_CHARS = 8_000

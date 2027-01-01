@@ -16,6 +16,12 @@ Folio is a Flask API for a developer-learning platform. It supports learner and 
 Exercises can be written in Go, Python, JavaScript, TypeScript and SQL today. SQL runs on the API server
 itself, in a throwaway SQLite database for each run, so it needs no code runner.
 
+In the SQL playground, learners first run their tables to see them, then write a query and see its result.
+They can also upload a CSV file of up to 1,000 rows: the website turns it into SQL, and nothing is kept on
+the server.
+
+To set an SQL exercise, a mentor opens Exercises and presses "New SQL exercise".
+
 Coming next:
 
 - C#

@@ -38,10 +38,12 @@ def limit_process():
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))   # no files at all
 
 
-def statements(script):
+def statements(script, deadline):
     """Splits at the semicolons that end a statement, not those inside text, comments or triggers."""
     start = 0
     for i, char in enumerate(script):
+        if char == ";" and time.monotonic() > deadline:   # many semicolons in one long text are slow to read
+            raise Problem(f"Stopped after {SECONDS} seconds. Use smaller tables")
         if char == ";" and sqlite3.complete_statement(script[start:i + 1]):
             yield script[start:i + 1]
             start = i + 1
@@ -85,7 +87,7 @@ class Database:
         last = None
         self.db.set_authorizer(self.check)
         try:
-            for statement in statements(script):
+            for statement in statements(script, self.deadline):
                 self.reason = None
                 cursor = self.db.execute(statement)
                 if cursor.description:

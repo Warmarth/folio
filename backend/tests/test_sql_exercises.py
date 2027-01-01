@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 import pytest
 
@@ -134,5 +135,22 @@ def test_playground(app):   # noqa: F811
     learner = account(app, "learner")
     answer = learner("post", "/playground/sql", tables=TABLES, code="SELECT count(*) FROM staff").get_json()["data"]
     assert answer["result"]["rows"] == [[3]]
-    assert learner("post", "/playground/sql", tables="x" * 10_001, code="").status_code == 413
     assert app.test_client().post("/playground/sql", json={}).status_code == 401
+
+
+def test_tables_as_big_as_a_csv_file(app):   # noqa: F811
+    learner = account(app, "learner")
+    rows = ",\n".join(f"({i}, 'Person number {i}; \u20a6{i}', 'person{i}@example.com', {i}.5)" for i in range(1000))
+    tables = f"CREATE TABLE people (id INTEGER, name TEXT, email TEXT, pay REAL);\nINSERT INTO people VALUES\n{rows};"
+    got = learner("post", "/playground/sql", tables=tables, code="SELECT count(*), max(pay) FROM people").get_json()["data"]
+    assert got["error"] is None and got["result"]["rows"] == [[1000, 999.5]]
+    only_tables = learner("post", "/playground/sql", tables=tables, code="").get_json()["data"]
+    assert only_tables["result"] is None and len(only_tables["tables"][0]["rows"]) == 1000
+    assert learner("post", "/playground/sql", tables="x" * 200_001, code="").status_code == 413
+    assert learner("post", "/playground/sql", tables="", code="x" * 10_001).status_code == 413
+
+
+def test_endless_semicolons_are_stopped():
+    started = time.monotonic()
+    got = one("SELECT 1", "SELECT '" + ";" * 199_000)
+    assert got["error"] and time.monotonic() - started < 6
