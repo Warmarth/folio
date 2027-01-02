@@ -1,6 +1,7 @@
 import os
 import re
 # from google import genai
+import groq
 from groq import Groq
 from dotenv import load_dotenv
 import json
@@ -27,6 +28,23 @@ def _ask(messages, timeout, temperature, max_tokens=1500):
         response_format={"type": "json_object"},
     )
     return completion.choices[0].message.content
+
+
+def why_it_failed(error):
+    """What a person can do about a failed AI call, in words that are safe to show to learners."""
+    if isinstance(error, local_ai.LocalAIError):
+        return str(error)
+    if isinstance(error, groq.APITimeoutError):   # a kind of connection error, so it comes first
+        return "The AI took too long to answer. Submit again."
+    if isinstance(error, groq.APIConnectionError):
+        return "Folio could not reach the AI. Try again in a few minutes."
+    if isinstance(error, groq.RateLimitError):
+        return "The AI has too much to do right now. Wait a few minutes, then submit again."
+    if isinstance(error, (groq.AuthenticationError, groq.PermissionDeniedError)):
+        return "The AI is not set up correctly on Folio. Trying again will not help, so tell your mentor."
+    if isinstance(error, (ValueError, KeyError, TypeError)):
+        return "The AI's reply could not be read. Submit again."
+    return "The AI had a problem. Try again in a few minutes."
 
 
 def _fenced(tag, text):

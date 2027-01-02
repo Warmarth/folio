@@ -142,7 +142,7 @@ If the API runs in Docker instead, `127.0.0.1` means the container itself. With 
 | --- | --- |
 | "Code runner is not configured" | `RUNNER_URL` or `RUNNER_API_KEY` is missing from the API |
 | "Code runner is unavailable" | The runner or Docker is not running, the address is wrong, or the keys don't match |
-| AI feedback is missing, or "evaluation failed", with Ollama | The API's terminal says why: Ollama is not running, the model's name is wrong, or the model is too slow |
+| "Your answer was not marked" | The rest of the message says why, and the API's terminal has the details. With Ollama, the first answer is the slowest |
 | "Session not accepted" in the editor | `JWT_SECRET_KEY` differs between the API and the LSP, or `ALLOWED_ORIGIN` doesn't list your site |
 | "Error checking isn't set up" in the editor | `NEXT_PUBLIC_PLAYGROUND_WS_URL` is missing; restart or rebuild the frontend after adding it |
 

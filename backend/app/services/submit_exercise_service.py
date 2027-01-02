@@ -1,6 +1,6 @@
 from app.repository.exercise_submission import SubmitExerciseRepository
 from app.models import SubmissionStatusEnum, Profile, Exercise, User
-from app.evaluator.ai_evaluator import evaluator_ai, code_feedback_ai, web_review_ai
+from app.evaluator.ai_evaluator import evaluator_ai, code_feedback_ai, web_review_ai, why_it_failed
 from app.services.code_grader import CodeGrader, GraderUnavailableError
 from app.services.web_files import WEB_ENTRY, read_files
 from app.database import db
@@ -20,7 +20,9 @@ class DuplicateSubmissionError(Exception): pass
 class ProfileRequiredError(Exception): pass
 class InvalidAnswerError(Exception): pass
 class EvaluationError(Exception):
-    def __init__(self, submission):
+    """The answer could not be marked. The message says why, in words for the learner."""
+    def __init__(self, submission, why):
+        super().__init__(why)
         self.submission = submission
 
 
@@ -63,10 +65,10 @@ class SubmitExerciseService:
             started = time.monotonic()
             try:
                 outcome = self.grader.grade(exercise, answer, user_id)
-            except GraderUnavailableError:
+            except GraderUnavailableError as error:
                 submission.status = SubmissionStatusEnum.failed
                 self.repo.save()
-                raise EvaluationError(submission)
+                raise EvaluationError(submission, f"{str(error).rstrip('.')}. Try again in a few minutes.")
 
             # The tests decide pass or fail; the AI only adds feedback. Skipped if grading
             # was already slow, to stay inside the web server's time limit.
@@ -92,11 +94,11 @@ class SubmitExerciseService:
                     "kind": exercise.test_mode,
                     "files": files,
                 })
-            except Exception:
+            except Exception as error:
                 logging.exception("AI review of a web exercise failed")
                 submission.status = SubmissionStatusEnum.failed
                 self.repo.save()
-                raise EvaluationError(submission)
+                raise EvaluationError(submission, why_it_failed(error))
             self._finish(submission, user_id, exercise.xp_points, result)
             return submission
 
@@ -111,11 +113,11 @@ class SubmitExerciseService:
 
         try:
             result = evaluator_ai(param=question)
-        except Exception:
+        except Exception as error:
             logging.exception("AI review of a written answer failed")
             submission.status = SubmissionStatusEnum.failed
             self.repo.save()
-            raise EvaluationError(submission)
+            raise EvaluationError(submission, why_it_failed(error))
 
         self._finish(submission, user_id, exercise.xp_points, result)
         return submission

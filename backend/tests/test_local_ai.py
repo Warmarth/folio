@@ -2,9 +2,14 @@ import http.server
 import json
 import threading
 
+import groq
+import httpx
 import pytest
 
+import app.services.submit_exercise_service as submitting
 from app.evaluator import ai_evaluator, local_ai
+from test_function_tests import account
+from test_password_reset import app   # noqa: F401 (a fixture)
 
 ASK = {"title": "T", "description": "D", "answer": "x" * 9000}
 
@@ -69,3 +74,44 @@ def test_the_live_site_never_uses_ollama(monkeypatch):
     assert local_ai.model() == "my-model"
     monkeypatch.setenv("OLLAMA_MODEL", "")
     assert local_ai.model() == ""
+
+
+def groq_error(kind, status=None):
+    request = httpx.Request("POST", "https://groq.example")
+    if status is None:
+        return kind(request=request)
+    return kind("secret detail", response=httpx.Response(status, request=request), body=None)
+
+
+@pytest.mark.parametrize("error, says", [
+    (groq_error(groq.APITimeoutError), "took too long"),
+    (groq_error(groq.APIConnectionError), "could not reach"),
+    (groq_error(groq.RateLimitError, 429), "too much to do"),
+    (groq_error(groq.AuthenticationError, 401), "tell your mentor"),
+    (groq_error(groq.InternalServerError, 500), "had a problem"),
+    (ValueError("secret detail"), "could not be read"),
+    (RuntimeError("secret detail"), "had a problem"),
+    (local_ai.LocalAIError("Ollama is not running"), "Ollama is not running"),
+])
+def test_learners_are_told_why(app, monkeypatch, error, says):   # noqa: F811
+    mentor, learner = account(app, "mentor"), account(app, "learner")
+    learner("post", "/api/create_profile", name="L")
+    made = mentor("post", "/api/exercises/create_exercise", title="T", description="D", level="easy").get_json()
+
+    def fail(**_):
+        raise error
+
+    monkeypatch.setattr(submitting, "evaluator_ai", fail)
+    answer = learner("post", f"/api/submit/post_exercise/{made['exercise']['id']}", answer="x")
+    message = answer.get_json()["message"]
+    assert answer.status_code == 502 and message.startswith("Your answer was not marked. ")
+    assert says in message and "secret" not in message
+
+
+def test_a_slow_first_answer_says_so(ollama, monkeypatch):
+    def slow(*_, **__):
+        raise httpx.ReadTimeout("")
+
+    monkeypatch.setattr(local_ai.httpx, "post", slow)
+    with pytest.raises(local_ai.LocalAIError, match="5 minutes. The first answer is the slowest"):
+        ai_evaluator.evaluator_ai(ASK)

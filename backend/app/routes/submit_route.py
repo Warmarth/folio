@@ -59,7 +59,7 @@ def post_exercise(exercise_id):
         return jsonify({"message": "exercise has been solved by you"}), 409
     except EvaluationError as e:
         return jsonify({
-            "message": "Evaluation failed, please try again",
+            "message": f"Your answer was not marked. {e}",
             "submission": e.submission.to_dict(),
         }), 502
 
