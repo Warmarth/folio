@@ -24,6 +24,24 @@ Make each secret with:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
+## Get everything in one go (Linux and macOS)
+
+The runner's repository is private, so first sign in to GitHub on this computer with `gh auth login`
+and `gh auth setup-git`. Then, in an
+empty folder:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/Warmarth/folio/main/docs/get-folio.sh
+bash get-folio.sh
+```
+
+It downloads the four parts and writes the settings below for you, with secrets made on your computer. Then go to
+[Start everything](#start-everything).
+
+On Linux, Docker must work without `sudo`, or the runner cannot use it. If `docker ps` says "permission denied", run
+`sudo usermod -aG docker $USER`, then sign out of the computer and in again. That gives your account full control over
+the computer through Docker, so do it only on your own machine.
+
 ## Settings files
 
 `folio/backend/.env`
@@ -75,8 +93,10 @@ cd lsp
 npm ci
 npm start
 
-# 3. API (create and activate the virtual environment first, see the README)
+# 3. API
 cd folio/backend
+python3 -m venv .venv
+. .venv/bin/activate          # on Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python run.py
 

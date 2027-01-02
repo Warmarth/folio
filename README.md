@@ -124,6 +124,11 @@ free 10 GB. Change the total with `COURSES_MAX_GB`.
 5. Buy something with a Paystack test card, then swap in the live key. Mentors who added a bank account
    in test mode must save it again after the swap.
 
+## Monitoring
+
+Not built yet. [Watching over Folio: a plan](docs/monitoring.md) explains how the admin area could show data going
+out, spikes and attacks without slowing Folio down, and what to use until then.
+
 ## Run locally
 
 In PowerShell, from the repository root:
