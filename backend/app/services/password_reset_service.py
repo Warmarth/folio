@@ -26,7 +26,7 @@ def _fingerprint(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _find_user(email):
+def find_user(email):
     """Ignores capital letters, but prefers the exact spelling: sign-up allows both."""
     users = User.query.filter(func.lower(User.email) == email.lower()).all()
     return next((u for u in users if u.email == email), users[0] if users else None)
@@ -47,7 +47,7 @@ def _send(email, link):
 def request_reset(email):
     """Emails a link if the account exists. Says nothing either way, so that nobody can use
     this to find out who has an account."""
-    user = _find_user(email)
+    user = find_user(email)
     if user is None:
         return
     now = datetime.now(timezone.utc)
@@ -70,11 +70,11 @@ def request_reset(email):
 
 
 def reset_password(token, password):
-    """Returns False if the link is unknown, used or expired."""
+    """Returns the account's email, or None if the link is unknown, used or expired."""
     now = datetime.now(timezone.utc)
     reset = PasswordReset.query.filter_by(token_hash=_fingerprint(token)).first()
     if reset is None:
-        return False
+        return None
     password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
     # One statement, so the same link cannot be used twice at the same moment.
     used = PasswordReset.query.filter(
@@ -82,11 +82,13 @@ def reset_password(token, password):
     ).update({"used_at": now}, synchronize_session=False)
     if not used:
         db.session.rollback()
-        return False
+        return None
     # The account's other links stop working too.
     PasswordReset.query.filter(
         PasswordReset.user_id == reset.user_id, PasswordReset.used_at.is_(None)
     ).update({"used_at": now}, synchronize_session=False)
-    User.query.filter_by(id=reset.user_id).update({"password_hash": password_hash}, synchronize_session=False)
+    User.query.filter_by(id=reset.user_id).update(
+        {"password_hash": password_hash, "session": User.session + 1}, synchronize_session=False)
+    email = db.session.query(User.email).filter_by(id=reset.user_id).scalar()
     db.session.commit()
-    return True
+    return email

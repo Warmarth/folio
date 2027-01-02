@@ -78,7 +78,7 @@ def test_reset(app, sent):
     register(app)
     # The answer does not reveal who has an account
     assert ask(app, "nobody@example.com") == ask(app, "ada@EXAMPLE.com")
-    assert len(sent) == 1 and sent[0][0] == EMAIL
+    assert len(sent) == 1 and sent[0][0] == EMAIL.lower()
     first = token(sent)
     assert first not in {r.token_hash for r in PasswordReset.query.all()}
     ask(app, EMAIL)

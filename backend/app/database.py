@@ -39,6 +39,7 @@ NEW_COLUMNS = [
     ("exercises", "test_mode", "VARCHAR(10) NOT NULL DEFAULT 'program'"),
     ("user", "suspended_at", "TIMESTAMP"),
     ("user", "playground_until", "TIMESTAMP"),
+    ("user", "session", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 

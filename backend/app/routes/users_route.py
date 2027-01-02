@@ -1,3 +1,5 @@
+import os
+
 from flask import request, jsonify, Blueprint
 from app.database import db
 from app.models import User, Profile, RoleEnum
@@ -23,6 +25,16 @@ def _paginate(query, order_col):
         "has_next": pagination.has_next,
         "has_prev": pagination.has_prev
     }
+
+
+def _is_own_picture(url, user_id):
+    """Only pictures that this person uploaded here. One from another website could be swapped later,
+    or tell that website who looks at it."""
+    store = (os.getenv("R2_PUBLIC_URL") or "").rstrip("/")
+    return isinstance(url, str) and bool(store) and url.startswith(f"{store}/profile-images/{user_id}/")
+
+
+PICTURE_RULE = "Upload the picture to Folio first"
 
 
 def _create_profile_for_current_user(require_role=None):
@@ -51,6 +63,9 @@ def _create_profile_for_current_user(require_role=None):
 
     if not name:
         return jsonify({"error": "field 'name' is required"}), 400
+
+    if image_url and not _is_own_picture(image_url, user_id):
+        return jsonify({"error": PICTURE_RULE}), 400
 
     if Profile.query.filter_by(user_id=user_id).first():
         return jsonify({"error": "profile already exists"}), 409
@@ -224,7 +239,11 @@ def edit_profile():
         updated = True
 
     if 'image_url' in body:
-        profile.image_url = body.get('image_url')
+        image_url = body.get('image_url') or None
+        if image_url and image_url != profile.image_url and not _is_own_picture(image_url, user_id):
+            db.session.rollback()
+            return jsonify({"error": PICTURE_RULE}), 400
+        profile.image_url = image_url
         updated = True
 
     if updated:

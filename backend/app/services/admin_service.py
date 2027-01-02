@@ -8,7 +8,6 @@ import logging
 import os
 import secrets
 import threading
-import time
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -18,6 +17,7 @@ from app.database import db
 from app.models import (Admin, Exercise, MentorLearner, MentorLearnerStatusEnum, Profile, RoleEnum,
                         Submit_Exercise, User, _iso_utc)
 from app.services.email_client import send_email
+from app.services.limits import GuessLimit
 from app.services.password_reset_service import WEBSITE
 
 LINK_LIFETIME = timedelta(hours=1)
@@ -32,29 +32,6 @@ def _utcnow():
 
 def admin_emails():
     return {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
-
-
-class GuessLimit:
-    """Stops password guessing. In memory, which works because Folio runs as one process."""
-
-    def __init__(self, limit, window):
-        self.limit, self.window = limit, window
-        self.lock, self.tries = threading.Lock(), {}
-
-    def allow(self, key):
-        """Counts a try, and says whether it may go ahead."""
-        now = time.monotonic()
-        with self.lock:
-            self.tries = {k: v for k, v in self.tries.items() if now - v[1] < self.window}
-            count, since = self.tries.get(key, (0, now))
-            if count >= self.limit:
-                return False
-            self.tries[key] = (count + 1, since)
-            return True
-
-    def forget(self, key):
-        with self.lock:
-            self.tries.pop(key, None)
 
 
 # Few people are admins, so one limit per address is enough. A new password lifts it.

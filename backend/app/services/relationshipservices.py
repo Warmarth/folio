@@ -15,6 +15,8 @@ def request_mentor(mentor_id: str, learner_id: str):
 
     if row is None:
         return repo.create(mentor_id, learner_id)
+    if row.status == MentorLearnerStatusEnum.active:
+        return row   # asking again must not undo it
 
     return repo.update_status(row, MentorLearnerStatusEnum.pending)
 

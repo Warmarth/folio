@@ -78,6 +78,7 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     suspended_at = db.Column(db.DateTime, nullable=True)  # set while an admin keeps them out
     playground_until = db.Column(db.DateTime, nullable=True)  # how long their playground subscription lasts
+    session = db.Column(db.Integer, nullable=False, default=0)  # goes up with a new password, ending old sign-ins
 
     # relationships
     profile = db.relationship("Profile", back_populates="user", uselist=False)
@@ -155,11 +156,11 @@ class Profile(db.Model):
     # mentorsp = db.relationship("MentorLearner",foreign_keys="MentorLearner.learner_id",back_populates="learner",lazy="dynamic",)
 
     def to_dict(self):
+        """What everyone signed in may see, so there is no email address in it."""
         return {
             "id": self.id,
             "user_id": self.user_id,
             "name": self.name,
-            "email": self.user.email,
             "bio": self.bio,
             "expertise": self.expertise,
             "role": self.user.role.value,

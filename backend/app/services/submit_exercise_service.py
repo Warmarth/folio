@@ -11,6 +11,8 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 
+MAX_CODE_CHARS = 40_000
+MAX_TEXT_CHARS = 10_000   # a written answer: the AI reads all of it
 AI_FEEDBACK_BUDGET_SECONDS = 35   # skip the AI note if grading already took this long
 
 
@@ -42,6 +44,9 @@ class SubmitExerciseService:
             files, problem = read_files(exercise.test_mode, answer)
             if problem:
                 raise InvalidAnswerError(problem)
+
+        elif len(answer) > (MAX_CODE_CHARS if exercise.test_cases else MAX_TEXT_CHARS):
+            raise InvalidAnswerError("Your answer is too long")
 
         # Each graded attempt keeps its own row. Only one that never got a result is reused.
         submission = self.repo.get_ungraded(user_id, exercise_id)
