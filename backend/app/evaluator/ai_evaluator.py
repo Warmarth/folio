@@ -5,9 +5,29 @@ from groq import Groq
 from dotenv import load_dotenv
 import json
 
+from app.evaluator import local_ai
+
 load_dotenv()
 
-client = Groq(api_key=os.environ.get("GROQ_API_KEY"),)
+# With Ollama on your own computer, no Groq key is needed
+client = Groq(api_key=os.environ.get("GROQ_API_KEY") or ("not-used" if local_ai.model() else None))
+
+
+def _ask(messages, timeout, temperature, max_tokens=1500):
+    """The AI's answer, as JSON text. Raises on any problem.
+
+    The model's own reasoning counts against max_tokens, so leave generous room."""
+    if local_ai.model():
+        return local_ai.ask(messages, temperature, max_tokens)
+    completion = client.with_options(timeout=timeout).chat.completions.create(
+        model="openai/gpt-oss-120b",
+        messages=messages,
+        temperature=temperature,
+        max_completion_tokens=max_tokens,
+        response_format={"type": "json_object"},
+    )
+    return completion.choices[0].message.content
+
 
 def _fenced(tag, text):
     """Marks what a learner wrote, so that the AI can tell it from Folio's own words."""
@@ -31,24 +51,17 @@ Return ONLY valid JSON in this exact format:
 
 def evaluator_ai(param):
     """Returns {"passed": bool, "feedback": str}. Raises on any problem."""
-    completion = client.with_options(timeout=45).chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {"role": "system", "content": ANSWER_SYSTEM},
-            {"role": "user", "content": f"""Exercise title:
+    answer = _ask([
+        {"role": "system", "content": ANSWER_SYSTEM},
+        {"role": "user", "content": f"""Exercise title:
 {param["title"]}
 
 Exercise description:
 {param["description"]}
 
 {_fenced("learner_answer", param["answer"])}"""},
-        ],
-        temperature=0.2,
-        # the model's own reasoning counts against this limit, so leave generous room
-        max_completion_tokens=1500,
-        response_format={"type": "json_object"},
-    )
-    result = json.loads(completion.choices[0].message.content)
+    ], timeout=45, temperature=0.2)
+    result = json.loads(answer)
     if not isinstance(result["passed"], bool) or not isinstance(result["feedback"], str):
         raise ValueError("unusable evaluation")
     return {"passed": result["passed"], "feedback": result["feedback"].strip()[:1500]}
@@ -95,19 +108,12 @@ Test results ({"ALL PASSED" if param["passed"] else "NOT ALL PASSED"}):
 
 {_fenced("learner_code", param["code"][:MAX_CODE_CHARS])}"""
 
-    completion = client.with_options(timeout=20).chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {"role": "system", "content": FEEDBACK_SYSTEM},
-            {"role": "user", "content": user_message},
-        ],
-        temperature=0.3,
-        # the model's own reasoning counts against this limit, so leave generous room
-        max_completion_tokens=1500,
-        response_format={"type": "json_object"},
-    )
+    answer = _ask([
+        {"role": "system", "content": FEEDBACK_SYSTEM},
+        {"role": "user", "content": user_message},
+    ], timeout=20, temperature=0.3)
 
-    feedback = json.loads(completion.choices[0].message.content)["feedback"]
+    feedback = json.loads(answer)["feedback"]
     if not isinstance(feedback, str) or not feedback.strip():
         raise ValueError("empty feedback")
     return feedback.strip()[:1500]
@@ -139,11 +145,9 @@ def web_review_ai(param):
     param keys: title, task, criteria, kind ("page" or "react"), files ({name: code})."""
     files = "\n\n".join(f"--- {name} ---\n{code}" for name, code in param["files"].items())
     built_with = "React; App.jsx (or App.tsx) is shown on the page" if param["kind"] == "react" else "HTML, CSS and JavaScript"
-    completion = client.with_options(timeout=45).chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {"role": "system", "content": WEB_REVIEW_SYSTEM},
-            {"role": "user", "content": f"""Exercise: {param["title"]}
+    answer = _ask([
+        {"role": "system", "content": WEB_REVIEW_SYSTEM},
+        {"role": "user", "content": f"""Exercise: {param["title"]}
 Built with: {built_with}
 
 Task:
@@ -153,12 +157,8 @@ What the mentor wants checked:
 {param["criteria"] or "(nothing extra)"}
 
 {_fenced("learner_files", files)}"""},
-        ],
-        temperature=0.2,
-        max_completion_tokens=1500,
-        response_format={"type": "json_object"},
-    )
-    result = json.loads(completion.choices[0].message.content)
+    ], timeout=45, temperature=0.2)
+    result = json.loads(answer)
     feedback = result["feedback"]
     if not isinstance(result["passed"], bool) or not isinstance(feedback, str) or not feedback.strip():
         raise ValueError("unusable review")
@@ -184,17 +184,11 @@ Return ONLY valid JSON in this exact format:
 
 def next_language_ai(report, choices):
     """Returns {"language", "why", "exercise"}. Raises on any problem."""
-    completion = client.with_options(timeout=40).chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {"role": "system", "content": NEXT_LANGUAGE_SYSTEM},
-            {"role": "user", "content": f"Choices: {', '.join(choices)}\n\n{report}"},
-        ],
-        temperature=0.3,
-        max_completion_tokens=2000,
-        response_format={"type": "json_object"},
-    )
-    advice = json.loads(completion.choices[0].message.content)
+    answer = _ask([
+        {"role": "system", "content": NEXT_LANGUAGE_SYSTEM},
+        {"role": "user", "content": f"Choices: {', '.join(choices)}\n\n{report}"},
+    ], timeout=40, temperature=0.3, max_tokens=2000)
+    advice = json.loads(answer)
     advice = {key: str(advice[key]).strip()[:600] for key in ("language", "why", "exercise")}
     if advice["language"] not in choices or not advice["why"] or not advice["exercise"]:
         raise ValueError(f"unusable advice: {advice}")

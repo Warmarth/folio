@@ -75,6 +75,26 @@ NEXT_PUBLIC_API_URL=http://127.0.0.1:5000
 NEXT_PUBLIC_PLAYGROUND_WS_URL=ws://127.0.0.1:4000
 ```
 
+## Use Ollama instead of Groq (optional)
+
+On your own computer, [Ollama](https://ollama.com) can write the AI feedback, so testing uses no Groq calls.
+
+1. See which models you have with `ollama list`. If the list is empty, `ollama pull llama3.2` gets one; it is a
+   download of a few GB.
+2. Add the model's name, exactly as the list shows it, to `folio/backend/.env`:
+
+   ```env
+   OLLAMA_MODEL=llama3.2
+   ```
+
+3. Restart the API.
+
+`GROQ_API_KEY` is then not needed. To go back to Groq, remove the line and restart. Add `OLLAMA_URL` only if Ollama is
+not at `http://127.0.0.1:11434`.
+
+Small models are slower and judge less well than Groq's, so don't measure Folio's marking by them. Tests still decide
+whether code passes. The live site on Render always uses Groq, even if `OLLAMA_MODEL` is set there.
+
 ## Start everything
 
 You need Python 3.13, Node.js 24, and Docker running. Go checks in the editor also need Go and
@@ -122,6 +142,7 @@ If the API runs in Docker instead, `127.0.0.1` means the container itself. With 
 | --- | --- |
 | "Code runner is not configured" | `RUNNER_URL` or `RUNNER_API_KEY` is missing from the API |
 | "Code runner is unavailable" | The runner or Docker is not running, the address is wrong, or the keys don't match |
+| AI feedback is missing, or "evaluation failed", with Ollama | The API's terminal says why: Ollama is not running, the model's name is wrong, or the model is too slow |
 | "Session not accepted" in the editor | `JWT_SECRET_KEY` differs between the API and the LSP, or `ALLOWED_ORIGIN` doesn't list your site |
 | "Error checking isn't set up" in the editor | `NEXT_PUBLIC_PLAYGROUND_WS_URL` is missing; restart or rebuild the frontend after adding it |
 
