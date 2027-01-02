@@ -24,6 +24,8 @@ Create `backend/.env`:
 SECRET_KEY=replace-with-a-long-random-secret
 JWT_SECRET_KEY=replace-with-a-different-long-random-secret
 GROQ_API_KEY=your-groq-api-key
+# On your own computer only: a model from `ollama list`, used instead of Groq
+# OLLAMA_MODEL=llama3.2
 
 # Code runner (https://github.com/Warmarth/runner): needed to run and grade code
 RUNNER_URL=http://127.0.0.1:5001

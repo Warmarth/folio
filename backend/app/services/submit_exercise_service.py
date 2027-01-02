@@ -112,6 +112,7 @@ class SubmitExerciseService:
         try:
             result = evaluator_ai(param=question)
         except Exception:
+            logging.exception("AI review of a written answer failed")
             submission.status = SubmissionStatusEnum.failed
             self.repo.save()
             raise EvaluationError(submission)
