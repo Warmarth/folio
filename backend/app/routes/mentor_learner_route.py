@@ -11,7 +11,7 @@ from app.services.relationshipservices import (
     get_startmentorship_active,
     MentorLearnerError,
 )
-from app.models import Profile
+from app.models import Profile, RoleEnum
 
 
 mentor_learner_bp = Blueprint("mentor_learner", __name__)
@@ -21,9 +21,12 @@ mentor_learner_bp = Blueprint("mentor_learner", __name__)
 # Helpers
 # ---------------------------------------------------------------------------
 
-def resolve_profile(user_id: str):
-    """Resolve a JWT user_id to their Profile, or None if it doesn't exist."""
-    return Profile.query.filter_by(user_id=user_id).first()
+def resolve_profile(user_id: str, role: RoleEnum = None):
+    """Resolve a user_id to their Profile, or None if it doesn't exist or they have another role."""
+    profile = Profile.query.filter_by(user_id=user_id).first()
+    if profile and role and profile.user.role != role:
+        return None
+    return profile
 
 
 # ---------------------------------------------------------------------------
@@ -40,11 +43,11 @@ def request_mentor_service(mentor_user_id):
     """
     learner_user_id = get_jwt_identity()
 
-    learner_profile = resolve_profile(learner_user_id)
+    learner_profile = resolve_profile(learner_user_id, RoleEnum.learner)
     if not learner_profile:
         return jsonify({"error": "Learner profile not found"}), 404
 
-    mentor_profile = resolve_profile(mentor_user_id)
+    mentor_profile = resolve_profile(mentor_user_id, RoleEnum.mentor)
     if not mentor_profile:
         return jsonify({"error": "Mentor profile not found"}), 404
 
@@ -58,7 +61,7 @@ def request_mentor_service(mentor_user_id):
 @mentor_learner_bp.route("/<learner_id>/accept", methods=["PATCH"])
 @jwt_required()
 def accept_mentor_request(learner_id):
-    mentor_profile = resolve_profile(get_jwt_identity())
+    mentor_profile = resolve_profile(get_jwt_identity(), RoleEnum.mentor)
     if not mentor_profile:
         return jsonify({"error": "Mentor profile not found"}), 404
 
@@ -72,7 +75,7 @@ def accept_mentor_request(learner_id):
 @mentor_learner_bp.route("/<learner_id>/decline", methods=["PATCH"])
 @jwt_required()
 def decline_mentor_request(learner_id):
-    mentor_profile = resolve_profile(get_jwt_identity())
+    mentor_profile = resolve_profile(get_jwt_identity(), RoleEnum.mentor)
     if not mentor_profile:
         return jsonify({"error": "Mentor profile not found"}), 404
 
@@ -112,7 +115,7 @@ def get_mentor_relationship_status(mentor_user_id):
     if not learner_profile:
         return jsonify({"error": "Learner profile not found"}), 404
 
-    mentor_profile = resolve_profile(mentor_user_id)
+    mentor_profile = resolve_profile(mentor_user_id, RoleEnum.mentor)
     if not mentor_profile:
         return jsonify({"error": "Mentor profile not found"}), 404
 

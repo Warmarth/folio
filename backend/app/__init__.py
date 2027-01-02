@@ -18,6 +18,7 @@ from flask_jwt_extended import JWTManager
 from flask_cors import CORS
 from datetime import timedelta
 from app.keep import start_keep_alive
+from app.services import old_secrets
 
 def create_app(config_name='development'):
     app = Flask(__name__,instance_relative_config=True)
@@ -26,6 +27,7 @@ def create_app(config_name='development'):
     app.config['SQLALCHEMY_ENGINE_OPTIONS'] = engine_options(uri)
     if uri.startswith("sqlite") and os.getenv("RENDER"):
         logging.warning("DATABASE_URL is not set: Render deletes the local database on every restart and deploy")
+    app.config['MAX_CONTENT_LENGTH'] = 3 * 1024 * 1024   # a 2 MB picture is the biggest thing anyone sends
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['JSON_SORT_KEYS'] = False
     app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
@@ -35,15 +37,22 @@ def create_app(config_name='development'):
     
     jwt = JWTManager(app)
 
-    # An account that gets suspended is out at once, not when its sign-in runs out.
+    def account(token):
+        """(when it was suspended, its session), or None: admins are checked in admin_route."""
+        return db.session.query(User.suspended_at, User.session).filter(User.id == token["sub"]).first()
+
+    # A suspended account is out at once, and so is every sign-in from before a new password.
     @jwt.token_in_blocklist_loader
-    def is_suspended(_header, token):
-        return db.session.query(User.id).filter(
-            User.id == token["sub"], User.suspended_at.isnot(None)).first() is not None
+    def is_over(_header, token):
+        found = account(token)
+        return found is not None and (found.suspended_at is not None or found.session != token.get("session", 0))
 
     @jwt.revoked_token_loader
-    def suspended(_header, _token):
-        return jsonify({"msg": "Account suspended", "message": "This account is suspended. Contact Folio for help."}), 401
+    def over(_header, token):
+        found = account(token)
+        message = ("This account is suspended. Contact Folio for help." if found and found.suspended_at
+                   else "Your password was changed. Sign in again.")
+        return jsonify({"msg": message, "message": message}), 401
     
     CORS(
     app,
@@ -88,6 +97,18 @@ def create_app(config_name='development'):
         message = "One of the values is too long or not valid"
         return jsonify({"message": message, "error": message}), 400
     
+    @app.errorhandler(413)
+    def too_large(_error):
+        message = "That is too large to send"
+        return jsonify({"message": message, "error": message}), 413
+
+    @app.after_request
+    def protect(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
+    old_secrets.warn()
     start_keep_alive()
     
     with app.app_context():

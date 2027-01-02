@@ -8,6 +8,7 @@ from app.models import (Exercise, Profile, Submit_Exercise, User, SubmissionStat
 from app.services.submit_exercise_service import (SubmitExerciseService, DuplicateSubmissionError, ProfileRequiredError, EvaluationError, InvalidAnswerError)
 from app.services.code_grader import CodeGrader, GraderUnavailableError
 from app.services.sql_sandbox import SqlUnavailableError, grade_sql, run_sql
+from app.services.limits import GuessLimit
 from app.services.call_providers import call_links, enabled_providers, livekit_token, CallNotConfiguredError
 
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -23,6 +24,7 @@ MAX_COMMENT_CHARS = 5000
 MAX_CODE_CHARS = 40_000
 MAX_MESSAGE_CHARS = 2000
 MAX_MESSAGES_PER_MINUTE = 10   # per person, per submission
+submissions = GuessLimit(limit=40, window=60 * 60)   # per person
 LEVEL_ORDER = ("easy", "medium", "hard", "expert", "possible")
 
 
@@ -34,9 +36,14 @@ def post_exercise(exercise_id):
     if not request.is_json:
         return jsonify({"message": "Request must be JSON"}), 400
 
-    answer = (request.get_json().get("answer") or "").strip()
-    if not answer:
+    body = request.get_json(silent=True)
+    answer = body.get("answer") if isinstance(body, dict) else None
+    if not isinstance(answer, str) or not answer.strip():
         return jsonify({"message": "Answer is required"}), 400
+    answer = answer.strip()
+
+    if not submissions.allow(user_id):   # every one is run and read by the AI, which costs money
+        return jsonify({"message": "You have submitted a lot this hour. Take a break and try again later."}), 429
 
     try:
         submission = SubmitExerciseService().submit(user_id, exercise_id, answer)

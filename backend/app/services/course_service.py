@@ -10,7 +10,7 @@ from sqlalchemy import func
 from app.database import db
 from app.models import Course, CourseLesson, MentorPayout, Payment, User, _iso_utc
 from app.services import billing_service, paystack_client
-from app.services.admin_service import GuessLimit
+from app.services.limits import GuessLimit
 from app.storage import course_videos as videos
 
 GB = 1024 ** 3
