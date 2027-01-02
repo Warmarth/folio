@@ -19,13 +19,6 @@ PASSWORD = "some-password"
 auth_routes = import_module("app.auth.routes")   # in the app package, "auth" is the blueprint
 
 
-@pytest.fixture(autouse=True)
-def fresh_limits(monkeypatch):
-    for name, limit in (("guesses", 10), ("account_guesses", 50), ("sign_ups", 30), ("reset_requests", 30)):
-        monkeypatch.setattr(auth_routes, name, GuessLimit(limit, 900))
-    monkeypatch.setattr(submit_route, "submissions", GuessLimit(40, 3600))
-
-
 def sign_in(app, email, password=PASSWORD, address="1.1.1.1"):   # noqa: F811
     return app.test_client().post("/auth/login", json={"email": email, "password": password},
                                   environ_base={"REMOTE_ADDR": address})
